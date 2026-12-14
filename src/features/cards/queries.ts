@@ -108,8 +108,19 @@ export type CardSummary = {
     amountUsd: number;
     exchangeRate: number | null;
     status: CalendarEntry["status"];
+    // El vencimiento completo, para abrir el modal de pago desde la lista.
+    entry: CalendarEntry;
   } | null;
 };
+
+// Vencidas primero, después por fecha de pago y las desactivadas al final.
+function compareCards(a: CardSummary, b: CardSummary) {
+  if (a.active !== b.active) return a.active ? -1 : 1;
+  const overdue = (c: CardSummary) => (c.next?.status === "OVERDUE" ? 0 : 1);
+  if (overdue(a) !== overdue(b)) return overdue(a) - overdue(b);
+  const due = (c: CardSummary) => c.next?.dueDate.getTime() ?? Number.POSITIVE_INFINITY;
+  return due(a) - due(b);
+}
 
 export async function getCards(): Promise<CardSummary[]> {
   const userId = await requireUserId();
@@ -174,11 +185,12 @@ export async function getCards(): Promise<CardSummary[]> {
               amountUsd: next.amountUsd,
               exchangeRate: next.exchangeRate,
               status: next.status,
+              entry: next,
             }
           : null,
       };
     })
-  );
+  ).then((summaries) => summaries.sort(compareCards));
 }
 
 export type CardCharge = {

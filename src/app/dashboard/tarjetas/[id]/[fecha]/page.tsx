@@ -33,7 +33,7 @@ export default async function PagoTarjetaPage({ params }: { params: Promise<{ id
 
       <Card>
         <div className="flex flex-col gap-5 px-(--card-spacing)">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-start">
             <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary">
@@ -57,7 +57,7 @@ export default async function PagoTarjetaPage({ params }: { params: Promise<{ id
               )}
             </div>
             <OccurrenceDialog entry={entry} accounts={accounts}>
-              <Button variant={entry.status === "PAID" ? "outline" : "default"}>
+              <Button variant={entry.status === "PAID" ? "outline" : "default"} className="h-10 w-full px-4 sm:w-auto">
                 {entry.cycleChange && <TriangleAlert className="text-amber-600 dark:text-amber-400" />}
                 {entry.status === "PAID" ? "Pagada" : entry.status === "SKIPPED" ? "Omitida" : "Marcar como pagada"}
               </Button>

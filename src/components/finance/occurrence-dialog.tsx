@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { SheetContent } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +21,7 @@ import { useLastExchangeRate, useMarketRate } from "@/components/finance/credit-
 import { AmountInput } from "@/components/finance/amount-input";
 import { OccurrenceStatusMark, occurrenceAmountClass } from "@/components/finance/occurrence-row";
 import { PaymentMethodSelect } from "@/components/finance/payment-method-select";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   acknowledgeCardCycleChange,
   payOccurrence,
@@ -52,6 +54,22 @@ const STATUS_LABELS: Record<CalendarEntry["status"], string> = {
   SKIPPED: "Omitido",
 };
 
+// Contenedor del modal: diálogo centrado en escritorio y hoja inferior en el celular.
+// Sheet y Dialog comparten la misma raíz de Radix, así que el resto no cambia.
+function OccurrenceContent({ mobile, children }: { mobile: boolean; children: React.ReactNode }) {
+  if (mobile) {
+    return (
+      <SheetContent
+        side="bottom"
+        className="max-h-[90dvh] gap-4 overflow-y-auto rounded-t-xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
+        {children}
+      </SheetContent>
+    );
+  }
+  return <DialogContent className="max-h-[90dvh] overflow-y-auto">{children}</DialogContent>;
+}
+
 // Detalle de una cuota del calendario. `children` es el disparador.
 export function OccurrenceDialog({
   entry,
@@ -74,6 +92,8 @@ export function OccurrenceDialog({
   );
   const [otherPending, startTransition] = useTransition();
   const wasPending = useRef(false);
+  // En el celular se abre como hoja desde abajo, como los demás formularios.
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     if (wasPending.current && !pending && !state?.error) {
@@ -124,7 +144,7 @@ export function OccurrenceDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <OccurrenceContent mobile={isMobile}>
         {isCard ? (
           <DialogHeader>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-6">
@@ -328,7 +348,7 @@ export function OccurrenceDialog({
             </DialogFooter>
           </form>
         )}
-      </DialogContent>
+      </OccurrenceContent>
     </Dialog>
   );
 }
