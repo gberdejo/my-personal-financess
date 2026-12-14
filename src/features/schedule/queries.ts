@@ -345,6 +345,24 @@ export async function getPaymentEntries(scheduledPaymentId: string, start: Date,
   return payment ? buildEntries(userId, [payment], start, end) : [];
 }
 
+// Lo mismo para varios pagos a la vez (una sola pasada por la base), agrupado por pago.
+export async function getEntriesByPayment(scheduledPaymentIds: string[], start: Date, end: Date) {
+  const userId = await requireUserId();
+  const byPayment = new Map<string, CalendarEntry[]>();
+  if (scheduledPaymentIds.length === 0) return byPayment;
+
+  const payments = await prisma.scheduledPayment.findMany({
+    where: { id: { in: scheduledPaymentIds }, userId },
+    include: PAYMENT_INCLUDE,
+  });
+  for (const entry of await buildEntries(userId, payments, start, end)) {
+    const list = byPayment.get(entry.scheduledPaymentId) ?? [];
+    list.push(entry);
+    byPayment.set(entry.scheduledPaymentId, list);
+  }
+  return byPayment;
+}
+
 export async function getCalendarMonth(year: number, month: number) {
   const userId = await requireUserId();
   const { start, end } = monthRange(year, month);

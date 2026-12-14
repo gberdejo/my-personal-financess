@@ -13,7 +13,7 @@ import {
   type CardRule,
 } from "@/lib/schedule";
 import { amountLockInfo } from "@/lib/transaction-lock";
-import { getPaymentEntries, type CalendarEntry } from "@/features/schedule/queries";
+import { getEntriesByPayment, getPaymentEntries, type CalendarEntry } from "@/features/schedule/queries";
 import { latestExchangeRate, loadUserCards } from "./lookup";
 import type { PaymentMethod } from "@/generated/prisma/client";
 
@@ -142,22 +142,28 @@ export async function getCards(): Promise<CardSummary[]> {
     cycles.set(card.id, billingCycle(rule, byMonth, billingIndexOf(rule, byMonth, today)));
   }
 
-  const charges = cycles.size
-    ? await prisma.transaction.findMany({
-        where: {
-          ...chargesWhere(userId, cards.map((c) => c.id)),
-          date: { gte: new Date(Math.min(...[...cycles.values()].map((c) => c.start.getTime()))) },
-        },
-        select: { cardId: true, date: true, amount: true, currency: true, foreignAmount: true },
-      })
-    : [];
+  const [charges, entriesByCard] = await Promise.all([
+    cycles.size
+      ? prisma.transaction.findMany({
+          where: {
+            ...chargesWhere(userId, cards.map((c) => c.id)),
+            date: { gte: new Date(Math.min(...[...cycles.values()].map((c) => c.start.getTime()))) },
+          },
+          select: { cardId: true, date: true, amount: true, currency: true, foreignAmount: true },
+        })
+      : [],
+    // Vencimientos de todas las tarjetas activas juntos, no una búsqueda por tarjeta.
+    getEntriesByPayment(
+      cards.filter((c) => c.active).map((c) => c.id),
+      shiftDay(today, -90),
+      shiftDay(today, 75)
+    ),
+  ]);
 
-  return Promise.all(
-    cards.map(async (card): Promise<CardSummary> => {
+  return cards
+    .map((card): CardSummary => {
       const cycle = cycles.get(card.id) ?? null;
-      const entries = card.active
-        ? await getPaymentEntries(card.id, shiftDay(today, -90), shiftDay(today, 75))
-        : [];
+      const entries = entriesByCard.get(card.id) ?? [];
       const next =
         entries.find((e) => e.status === "OVERDUE" || e.status === "PENDING") ??
         entries.find((e) => e.dueDate >= today) ??
@@ -190,7 +196,7 @@ export async function getCards(): Promise<CardSummary[]> {
           : null,
       };
     })
-  ).then((summaries) => summaries.sort(compareCards));
+    .sort(compareCards);
 }
 
 export type CardCharge = {
