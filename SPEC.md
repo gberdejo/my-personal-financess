@@ -305,6 +305,7 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
 - Sistema en `.interface-design/system.md`; tokens en `src/app/globals.css`: fondo `#f5f7f6`, `--income` verde petróleo `#0e6e63` (también primario), `--expense` cobre `#b3672e`, `--destructive` `#b3402c`, radio `0.85rem`, bordes rgba.
 - Títulos de página `font-heading` itálica; montos `tabular-nums`; sin sombras ni gradientes. El color siempre significa algo (ingreso vs. gasto).
 - Layout: sidebar colapsable (`app-sidebar`), formularios en diálogo o sheet según el tamaño (`responsive-form-dialog`, `use-mobile`), confirmación de borrado (`confirm-delete-button`), toasts con `sonner`.
+- Carga: al navegar dentro del dashboard, mientras la página trae sus datos se muestra un esqueleto genérico (`src/app/dashboard/loading.tsx`: título, tres tarjetas y filas de lista con `Skeleton`); el sidebar y el encabezado siguen usables.
 - Landing en `/`, `sign-in` y `sign-up` de Clerk con `auth-shell`; ícono y Open Graph generados (`icon.tsx`, `opengraph-image.tsx`).
 - Idioma: UI, mensajes de error y comentarios en español (es-PE).
 
