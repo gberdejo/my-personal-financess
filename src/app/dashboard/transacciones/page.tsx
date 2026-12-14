@@ -9,14 +9,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { PeriodSelection } from "@/components/finance/period-range-filter";
-import { TransactionsFilters } from "@/components/finance/transactions-filters";
-import { ConfirmDeleteButton } from "@/components/finance/confirm-delete-button";
-import { EditTransactionDialog } from "@/components/finance/edit-transaction-dialog";
-import { EditUsdPaymentDialog } from "@/components/finance/edit-usd-payment-dialog";
-import { ReceiptsDialog } from "@/components/finance/receipts-dialog";
-import { ChargeStatusChip } from "@/components/finance/charge-status-chip";
-import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
+import type { PeriodSelection } from "@/components/finance/shared/period-range-filter";
+import { TransactionsFilters } from "@/components/finance/transactions/transactions-filters";
+import { ConfirmDeleteButton } from "@/components/finance/shared/confirm-delete-button";
+import { EditTransactionDialog } from "@/components/finance/transactions/edit-transaction-dialog";
+import { EditUsdPaymentDialog } from "@/components/finance/transactions/edit-usd-payment-dialog";
+import { ReceiptsDialog } from "@/components/finance/shared/receipts-dialog";
+import { ChargeStatusChip } from "@/components/finance/cards/charge-status-chip";
+import { TransactionFormDialog } from "@/components/finance/transactions/transaction-form-dialog";
 import { getAccounts } from "@/features/accounts/queries";
 import { getCategories, getFrequentCategoryIds, getReasonSuggestions } from "@/features/categories/queries";
 import { deleteTransaction } from "@/features/transactions/actions";

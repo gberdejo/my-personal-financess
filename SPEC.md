@@ -41,7 +41,9 @@ public/plantillas/      movimientos.csv, cronograma-prestamo.csv
 src/proxy.ts            middleware de Clerk (antes middleware.ts)
 src/app/                rutas (landing, sign-in/up, dashboard/**, api/calendario/[token])
 src/features/<feature>/ queries.ts (lecturas) y actions.ts (Server Actions) por módulo
-src/components/finance/ componentes cliente del dominio
+src/components/finance/ componentes cliente del dominio, en subcarpetas como features/
+                        (transactions, dashboard, accounts, categories, budgets, schedule,
+                        cards, loans, imports) y shared/ para los de uso común
 src/components/layout/  sidebar y shell de auth
 src/lib/                reglas puras (fechas, calendario, préstamos, iCal, importadores…)
 ```
@@ -71,7 +73,7 @@ src/lib/                reglas puras (fechas, calendario, préstamos, iCal, impo
 ### 3.2 Capa de datos por feature
 - `queries.ts`: lecturas para Server Components; convierten `Decimal` a `number`.
 - `actions.ts`: Server Actions (`"use server"`) con firma `(prevState, formData) => Promise<{ error?: string } | null>` para `useActionState`. Validan a mano, escriben con Prisma (en `prisma.$transaction` cuando hay varias tablas) y llaman `revalidatePath` en todas las páginas afectadas.
-- Las páginas leen `searchParams` y pasan datos a componentes cliente de `src/components/finance/`.
+- Las páginas leen `searchParams` y pasan datos a componentes cliente de `src/components/finance/<feature>/` (los compartidos, como `amount-input` o `responsive-form-dialog`, en `shared/`).
 - El layout del dashboard carga tarjetas de crédito, el último tipo de cambio pagado y el del BCRP en `CreditCardsProvider` (contexto para los formularios de gasto).
 
 ### 3.3 Fechas

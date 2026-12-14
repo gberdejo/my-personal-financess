@@ -1,6 +1,6 @@
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { AccountFormDialog } from "@/components/finance/account-form-dialog";
-import { ConfirmDeleteButton } from "@/components/finance/confirm-delete-button";
+import { AccountFormDialog } from "@/components/finance/accounts/account-form-dialog";
+import { ConfirmDeleteButton } from "@/components/finance/shared/confirm-delete-button";
 import { deleteAccount } from "@/features/accounts/actions";
 import { getAccountsWithBalance } from "@/features/accounts/queries";
 import { formatCurrency } from "@/lib/format";

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BudgetFormDialog } from "@/components/finance/budget-form-dialog";
-import { BudgetProgress } from "@/components/finance/budget-progress";
+import { BudgetFormDialog } from "@/components/finance/budgets/budget-form-dialog";
+import { BudgetProgress } from "@/components/finance/budgets/budget-progress";
 import { getAccounts } from "@/features/accounts/queries";
 import { getBudgets } from "@/features/budgets/queries";
 import { daysUntil } from "@/lib/date";

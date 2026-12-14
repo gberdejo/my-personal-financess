@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CardBillingScheduleForm } from "@/components/finance/card-billing-schedule-form";
+import { CardBillingScheduleForm } from "@/components/finance/cards/card-billing-schedule-form";
 import { getCardSchedule } from "@/features/schedule/queries";
 import { shiftDay, todayInLima, toUTCDateInputValue } from "@/lib/date";
 

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CategoryReasonsEditor } from "@/components/finance/category-reasons-editor";
-import { EditCategoryDialog } from "@/components/finance/edit-category-dialog";
+import { CategoryReasonsEditor } from "@/components/finance/categories/category-reasons-editor";
+import { EditCategoryDialog } from "@/components/finance/categories/edit-category-dialog";
 import { requireUserId } from "@/lib/auth";
 import { getAllCategories } from "@/features/categories/queries";
 import { TRANSACTION_KIND_LABELS } from "@/lib/labels";

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ImportMovementsDialog } from "@/components/finance/import-movements-dialog";
+import { ImportMovementsDialog } from "@/components/finance/imports/import-movements-dialog";
 import { getAccounts } from "@/features/accounts/queries";
 import { getImports } from "@/features/imports/queries";
 import { formatDate, formatLimaDateTime } from "@/lib/format";

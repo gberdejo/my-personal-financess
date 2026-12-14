@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { LoanFormDialog } from "@/components/finance/loan-form-dialog";
-import { LoanProgress } from "@/components/finance/loan-progress";
+import { LoanFormDialog } from "@/components/finance/loans/loan-form-dialog";
+import { LoanProgress } from "@/components/finance/loans/loan-progress";
 import { getAccounts } from "@/features/accounts/queries";
 import { getCategories } from "@/features/categories/queries";
 import { getLoans } from "@/features/loans/queries";

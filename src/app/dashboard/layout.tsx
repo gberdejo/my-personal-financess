@@ -2,7 +2,7 @@ import { UserButton } from "@clerk/nextjs";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { CreditCardsProvider } from "@/components/finance/credit-cards-context";
+import { CreditCardsProvider } from "@/components/finance/cards/credit-cards-context";
 import { getCreditCardOptions, getLastExchangeRate } from "@/features/cards/queries";
 import { getMarketRate } from "@/lib/exchange-rate";
 

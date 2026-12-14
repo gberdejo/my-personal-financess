@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { ConfirmDeleteButton } from "@/components/finance/confirm-delete-button";
-import { EditTransactionDialog } from "@/components/finance/edit-transaction-dialog";
-import { ImportedMovementsTable } from "@/components/finance/imported-movements-table";
-import { ReceiptsDialog } from "@/components/finance/receipts-dialog";
-import { RestoreMovementButton, UnapplyMovementButton } from "@/components/finance/imported-movement-actions";
+import { ConfirmDeleteButton } from "@/components/finance/shared/confirm-delete-button";
+import { EditTransactionDialog } from "@/components/finance/transactions/edit-transaction-dialog";
+import { ImportedMovementsTable } from "@/components/finance/imports/imported-movements-table";
+import { ReceiptsDialog } from "@/components/finance/shared/receipts-dialog";
+import { RestoreMovementButton, UnapplyMovementButton } from "@/components/finance/imports/imported-movement-actions";
 import { getAccounts } from "@/features/accounts/queries";
 import {
   getCategories,

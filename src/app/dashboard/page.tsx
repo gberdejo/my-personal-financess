@@ -1,4 +1,4 @@
-import { DashboardOverview } from "@/components/finance/dashboard-overview";
+import { DashboardOverview } from "@/components/finance/dashboard/dashboard-overview";
 import { getAccounts } from "@/features/accounts/queries";
 import { getDashboardSummaryForRange } from "@/features/dashboard/queries";
 import { toUTCDateInputValue } from "@/lib/date";
