@@ -332,4 +332,3 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
 - Importación solo de Yape y la plantilla genérica (no hay lectores de estados de cuenta de bancos).
 - Moneda extranjera solo en tarjetas de crédito; cuentas y demás movimientos en soles.
 - No se lleva el saldo de deudas (tarjeta o préstamo) como contabilidad: se mide el flujo de caja.
-- `README.md` es el de `create-next-app` y no describe la app.
