@@ -1,0 +1,332 @@
+# SPEC — Finanzas personales
+
+Especificación funcional y técnica de la aplicación tal como está hoy (diciembre 2026). Describe qué hace cada módulo, sus reglas de negocio, el modelo de datos y dónde vive cada cosa en el código. Las reglas de trabajo del repo (no correr tests ni el servidor, idioma, comandos) están en `CLAUDE.md`; el sistema de diseño, en `.interface-design/system.md`.
+
+---
+
+## 1. Visión general
+
+Aplicación web para llevar las finanzas personales en soles (PEN), pensada para Perú (zona horaria de Lima, Yape/Plin, TEA de préstamos, tipo de cambio del BCRP). Mide **flujo de caja**: qué entra y qué sale de las cuentas de ahorro, y qué hay que pagar y cuándo. No lleva saldos de deuda como contabilidad: los pagos se planifican y se registran como gastos.
+
+Debe servir para cualquier usuario y cualquier banco: los documentos de un banco en particular son solo ejemplos de entrada, nunca reglas codificadas.
+
+Módulos (menú lateral, `src/lib/nav.ts`):
+
+| Menú | Ruta | Para qué |
+|---|---|---|
+| Resumen | `/dashboard` | Ingresos, gastos y balance de un periodo; análisis de gastos |
+| Transacciones | `/dashboard/transacciones` | Registro y listado de ingresos, gastos y pagos de tarjeta |
+| Importaciones | `/dashboard/importaciones` | Cargar movimientos desde Yape o una plantilla CSV/Excel |
+| Calendario | `/dashboard/calendario` | Pagos programados, vencimientos y feed para el celular |
+| Tarjetas | `/dashboard/tarjetas` | Tarjetas de crédito, consumos por ciclo, estados de cuenta y pagos |
+| Préstamos | `/dashboard/prestamos` | Préstamos con cronograma de cuotas y prepagos |
+| Presupuestos | `/dashboard/presupuestos` | Gastos planificados para un evento que se aplican como gastos reales |
+| Categorías | `/dashboard/categorias` | Categorías de ingreso/gasto y sus motivos sugeridos |
+| Cuentas | `/dashboard/cuentas` | Cuentas de ahorro y sus saldos |
+
+---
+
+## 2. Stack y estructura
+
+- **Framework**: Next.js 16.3 (App Router, carpeta `src/`), React 19.2, TypeScript 5.
+- **Datos**: Prisma 7.10 con `@prisma/adapter-pg` sobre Postgres (Neon). Cliente generado en `src/generated/prisma` (ignorado por git); se importa desde `@/generated/prisma/client`.
+- **Auth**: Clerk (`@clerk/nextjs` 7). No hay tabla de usuarios: `userId` es el id de Clerk.
+- **UI**: shadcn/ui (estilo `radix-nova`, componentes en `src/components/ui/`), Tailwind 4, `lucide-react`, `sonner` (toasts), `next-themes`, Recharts 3.8 (gráficos).
+- **Archivos**: SheetJS (`xlsx` 0.20.3 desde el CDN de SheetJS), solo en el servidor.
+- **Gestor de paquetes**: pnpm 11. Node según `.nvmrc`. Sin framework de tests.
+
+```
+prisma/                 schema.prisma, seed.ts, migrations/
+public/plantillas/      movimientos.csv, cronograma-prestamo.csv
+src/proxy.ts            middleware de Clerk (antes middleware.ts)
+src/app/                rutas (landing, sign-in/up, dashboard/**, api/calendario/[token])
+src/features/<feature>/ queries.ts (lecturas) y actions.ts (Server Actions) por módulo
+src/components/finance/ componentes cliente del dominio
+src/components/layout/  sidebar y shell de auth
+src/lib/                reglas puras (fechas, calendario, préstamos, iCal, importadores…)
+```
+
+### Variables de entorno (`.env.local`, ver `.env.example`)
+
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | Connection string de Neon |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Claves de Clerk |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` / `SIGN_UP_URL` | `/sign-in`, `/sign-up` |
+| `NEXT_PUBLIC_CLERK_*_FALLBACK_REDIRECT_URL` | `/dashboard` |
+
+### Comandos
+
+`pnpm dev | build | start | lint`, `pnpm db:migrate` (migrate dev), `db:deploy`, `db:push`, `db:seed`, `db:studio`. `pnpm install` ejecuta `prisma generate`.
+
+---
+
+## 3. Arquitectura transversal
+
+### 3.1 Autenticación y aislamiento por usuario
+- `src/proxy.ts` protege `/dashboard(.*)` con `clerkMiddleware` + `auth.protect()`. El matcher excluye archivos estáticos (incluidos `.csv`, `.xlsx`, `.docx`, etc.).
+- Toda query y acción llama `requireUserId()` (`src/lib/auth.ts`) y filtra por `userId`. Las escrituras verifican propiedad con `findFirst({ where: { id, userId } })`.
+- Excepción: la ruta pública del feed de calendario (`/api/calendario/[token]`), que se autentica con el token secreto.
+
+### 3.2 Capa de datos por feature
+- `queries.ts`: lecturas para Server Components; convierten `Decimal` a `number`.
+- `actions.ts`: Server Actions (`"use server"`) con firma `(prevState, formData) => Promise<{ error?: string } | null>` para `useActionState`. Validan a mano, escriben con Prisma (en `prisma.$transaction` cuando hay varias tablas) y llaman `revalidatePath` en todas las páginas afectadas.
+- Las páginas leen `searchParams` y pasan datos a componentes cliente de `src/components/finance/`.
+- El layout del dashboard carga tarjetas de crédito, el último tipo de cambio pagado y el del BCRP en `CreditCardsProvider` (contexto para los formularios de gasto).
+
+### 3.3 Fechas
+- `Transaction.date`, `Budget.date`, vencimientos y fechas de cuotas son **días calendario guardados como medianoche UTC**.
+- Helpers: `src/lib/date.ts` (`parseDateOnly`, `monthRange`, `dayRange`, `weekRange`, `shiftDay/Month/Week`, `toUTCDateInputValue`, `todayInLima`, `daysUntil`) y `src/lib/format.ts` (formatters con `timeZone: "UTC"`).
+- `createdAt` y `ImportedMovement.occurredAt` son instantes reales y se muestran en hora de Lima (`formatLimaTime`, `formatTransactionDateTime`).
+- Periodos predefinidos (`src/lib/period.ts`): Hoy, Ayer, Esta semana, Semana pasada, Este mes, Mes pasado, Últimos 7 días, Últimos 30 días y Rango personalizado. En el servidor se calcula “ahora” con `periodNowInLima()`.
+
+### 3.4 Moneda
+- Todo se guarda y se muestra en soles (`formatCurrency`, PEN). Solo las tarjetas de crédito admiten consumos y pagos en dólares (ver §6.4).
+- `Transaction.amount` siempre está en soles; en USD además se guarda `foreignAmount` (US$) y `exchangeRate`.
+
+### 3.5 Revalidación
+Cada acción revalida las páginas que muestran lo que tocó. Por ejemplo, las acciones de transacciones también revalidan Presupuestos, Calendario, Tarjetas, Préstamos e Importaciones; crear/editar/borrar una tarjeta revalida `/dashboard` como layout.
+
+---
+
+## 4. Modelo de datos (`prisma/schema.prisma`)
+
+### Enums
+| Enum | Valores |
+|---|---|
+| `TransactionKind` | `INCOME`, `EXPENSE`, `CARD_PAYMENT` (pago de tarjeta: resta del saldo pero no es gasto) |
+| `Currency` | `PEN`, `USD` |
+| `PaymentMethod` | `CREDIT_CARD`, `DEBIT_CARD`, `YAPE`, `PLIN`, `CASH`, `TRANSFER` |
+| `ScheduledPaymentType` | `BILL` (servicio/gasto), `CREDIT_CARD`, `LOAN` |
+| `ScheduleFrequency` | `ONCE`, `WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY` |
+| `OccurrenceStatus` | `PAID`, `SKIPPED`, `PARTIAL` (solo tarjeta: una de las dos monedas resuelta) |
+| `BudgetTemplate` | `PARTY`, `EVENT`, `CONSTRUCTION`, `TRIP`, `SHOPPING`, `BLANK` |
+
+### Modelos
+| Modelo | Qué es | Campos clave / relaciones |
+|---|---|---|
+| `Account` | Cuenta de ahorro | `name`, `initialBalance`. Borrarla borra sus transacciones (cascade) |
+| `Category` | Categoría de ingreso o gasto | `userId` null = predefinida; `kind`; `icon`; único `(userId, name, kind)` |
+| `CategoryReason` | Motivo sugerido de una categoría | `userId` null = predefinido; único `(userId, categoryId, name)` |
+| `Transaction` | Movimiento real | `accountId?` (null solo en consumos con tarjeta), `categoryId`, `kind`, `amount` (S/), `currency`, `foreignAmount?`, `exchangeRate?`, `reason?`, `description?`, `date`, `paymentMethod?`, `cardId?`, `receiptUrls[]` |
+| `Budget` | Presupuesto de un evento | `title`, `description?`, `date?`, `template`, `accountId?` (cuenta propuesta) |
+| `BudgetItem` | Línea planificada | `description`, `quantity?`, `unitPrice?`, `amount`, `transactionId?` (único, `SetNull`) |
+| `ScheduledPayment` | Regla de pago programado / tarjeta / préstamo | `type`, `name`, `categoryId?`, `accountId?`, `paymentMethod?`, `amount?`, `frequency`, `startDate`, `endDate?`, `closingDay?`, `dueDay?`, `active` |
+| `ScheduledOccurrence` | Vencimiento ya resuelto | `dueDate`, `status`, `amount?`, `transactionId?` (cascade), `usdTransactionId?`, `estimatedAtPayment?`, `estimatedUsdAtPayment?`, `amountUsd?`, `exchangeRate?`, `penSettled`, `usdSettled`, `penAmount?`; único `(scheduledPaymentId, dueDate)` |
+| `CardStatement` | Deuda del estado de cuenta de un vencimiento | `dueDate`, `amount` (S/), `amountUsd?` |
+| `CardBillingPeriod` | Mes del cronograma de facturación del banco | `month` (día 1), `closingDate`, `dueDate` |
+| `Loan` | Parámetros de un préstamo (1:1 con `ScheduledPayment` LOAN) | `lender?`, `principal`, `tea`, `disbursementDate`, `dayBasis` (360), `lifeInsuranceRate`, `otherCharges`, `fixedInstallment?`, `dateShift` (`NONE`/`SUNDAY`/`WEEKEND`), `installments`, `baseInstallment?` |
+| `LoanInstallment` | Cuota del cronograma | `number`, `dueDate`, `principal`, `interest`, `lifeInsurance`, `otherCharges`, `total`, `balance` |
+| `LoanPrepayment` | Prepago a capital | `date`, `amount`, `mode` (`TERM`/`INSTALLMENT`), `note?`, `transactionId?` (`SetNull`) |
+| `TransactionImport` | Archivo importado | `source`, `fileName`, `accountId?`, `periodStart/End?`, `skippedCount`, `paymentMethod?`, `cardId?` |
+| `ImportedMovement` | Fila del archivo | `row`, `occurredAt`, `date`, `kind`, `amount`, `counterparty?`, `message?`, `rawType`, `categoryName?`, `reason?`, `paymentMethod?`, `cardName?`, `receiptUrls[]`, `fingerprint`, `discarded`, `transactionId?`, `createdTransaction` |
+| `CalendarFeed` | Link secreto del calendario | `userId` (único), `token` (único) |
+| `MarketRate` | Última cotización de una serie del BCRP (global) | `series` (PK), `rate`, `date`, `checkedOn`, `lastAttemptAt?` |
+
+### Datos predefinidos (`prisma/seed.ts`)
+Categorías globales (`userId = null`) con ícono y motivos:
+- **Ingreso**: Sueldo, Freelance, Inversiones, Otros ingresos.
+- **Gasto**: Alimentación, Supermercado, Transporte, Combustible, Auto y repuestos, Entretenimiento, Salud, Servicios, Vivienda, Educación, Ropa, Otros gastos.
+- La categoría del sistema “Pago de tarjeta” (`CARD_PAYMENT`, global) no viene del seed: la crea `cardPaymentCategoryId` al primer pago de tarjeta.
+
+### Migraciones
+26 migraciones en `prisma/migrations/`, desde `init` (agosto 2026) hasta `market_rate` (noviembre 2026). Cuando Prisma generaría DROP + CREATE o hay que mover datos, la migración se escribe a mano en SQL.
+
+---
+
+## 5. Cuentas, categorías y transacciones
+
+### 5.1 Cuentas (`features/accounts`, `/dashboard/cuentas`)
+- Toda cuenta es una **cuenta de ahorro** (no hay tipos). Tarjeta, Yape, efectivo, etc. son métodos de pago, no cuentas.
+- Crear: nombre y saldo inicial. Borrar: elimina la cuenta y sus transacciones.
+- **Saldo** (no se guarda, `getAccountsWithBalance`): `initialBalance + ingresos − (gastos + pagos de tarjeta)`. Los consumos con tarjeta no tienen cuenta y no restan hasta que se paga la tarjeta.
+
+### 5.2 Categorías y motivos (`features/categories`, `/dashboard/categorias`)
+- Lista combinada de predefinidas y propias (`OR: [{ userId: null }, { userId }]`), separadas por ingreso/gasto.
+- Crear (también al vuelo desde el combobox del formulario, `use-create-category.ts`) y renombrar (solo propias).
+- **Motivos** (`CategoryReason`): sugerencias del “para qué” por categoría; se agregan y borran desde `category-reasons-editor`. Al registrar un movimiento con un motivo nuevo se puede guardar como sugerencia (`saveCategoryReason`).
+- `getFrequentCategoryIds` ordena primero las categorías más usadas; `getReasonSuggestions` combina motivos guardados y los más usados en transacciones.
+- Los motivos se comparan con `normalizeReason` (`src/lib/reason.ts`: minúsculas, sin tildes ni espacios extra).
+
+### 5.3 Transacciones (`features/transactions`, `/dashboard/transacciones`)
+**Campos del formulario** (`transaction-form-dialog`, `edit-transaction-dialog`): tipo (ingreso/gasto), monto, fecha, categoría (combobox), motivo (combobox con sugerencias por categoría), método de pago (solo gastos, `PaymentMethodSelect`), cuenta o tarjeta, moneda (solo consumos con tarjeta), descripción libre y links de comprobantes (`more-details-fields`).
+
+**Reglas**:
+- `reason` es el “para qué” estructurado y agrupa gastos recurrentes; `description` es nota libre. Si la descripción repite el motivo no se muestra dos veces.
+- Método de pago: solo en gastos; `null` en ingresos, pagos de tarjeta y gastos antiguos (filtro “Sin método”, valor `NONE`).
+- Con método `CREDIT_CARD` el gasto es un **consumo**: `accountId = null` y `cardId` obligatorio (si hay una sola tarjeta activa, se usa esa). Ver §6.
+- Un consumo que pasa a otro método pide cuenta (`readUpdatedSource`); un gasto antiguo con tarjeta y cuenta puede pasarse a consumo con el check `asCharge`.
+- **Montos bloqueados** (`src/lib/transaction-lock.ts`): el gasto de un prepago de préstamo tiene el monto fijo (`amountLock = "PREPAYMENT"`); el formulario no lo deja editar y el servidor conserva el actual.
+- Editar el monto de una transacción que pagó una cuota del calendario actualiza el `amount` de esa `ScheduledOccurrence`.
+- Borrar una transacción: devuelve a pendiente la línea de presupuesto, la cuota del calendario (cascade), el prepago y los movimientos importados enlazados.
+- Los pagos de tarjeta en dólares se editan con `edit-usd-payment-dialog` (cambia el tipo de cambio y recalcula los consumos del ciclo).
+
+**Listado y filtros** (`searchParams`): `tipo` (`ingresos`/`gastos`), `periodo` (+ `desde`/`hasta` si es personalizado; `month=YYYY-MM` por compatibilidad; por defecto este mes), `method`, `tarjeta` (con `method=CREDIT_CARD`), `account`. Los filtros se aplican en lote con un botón de búsqueda. Muestra totales del periodo, conteo, hora real (`createdAt`), chip de estado del consumo (pendiente/pagado), comprobantes, origen de importación y enlaces al ciclo de la tarjeta.
+
+### 5.4 Comprobantes (`src/lib/receipts.ts`)
+- Solo se guardan **links** (máximo 10 por transacción), validados como URLs `https://`.
+- De un link de Google Drive se extrae el ID para la miniatura (`drive.google.com/thumbnail?id=`) y el visor (`/file/d/<id>/preview` en iframe). Solo se ve si el archivo está compartido como “Cualquier persona con el enlace”.
+- Se cargan al crear/editar una transacción o desde la columna `comprobantes` de la plantilla genérica. Se ven en `receipts-dialog` / `receipt-gallery`.
+
+---
+
+## 6. Tarjetas de crédito (`features/cards`, `/dashboard/tarjetas`)
+
+### 6.1 Concepto
+- Una tarjeta es un `ScheduledPayment` de tipo `CREDIT_CARD` (no hay otra tabla). Se crea, edita y borra solo en Tarjetas (`CardFormDialog`); el calendario muestra sus vencimientos y permite pagarlos.
+- Datos: nombre, día de cierre (`closingDay`), día de pago (`dueDay`), cuenta y método propuestos para el pago, activa/inactiva.
+- Una tarjeta con consumos no se puede borrar.
+
+### 6.2 Ciclos de facturación (`src/lib/schedule.ts`)
+- El **mes de facturación** es el mes del cierre. Cada ciclo va del cierre anterior (exclusivo) al cierre del mes; su vencimiento es la fecha de pago (`billingCycle`, `billingIndexOf`, `cardOccurrences`).
+- Las fechas salen del **cronograma** (`CardBillingPeriod`, una fila por mes con cierre y pago exactos del banco) y, para los meses sin fila, de la regla `closingDay`/`dueDay`.
+- Cronograma: `/dashboard/tarjetas/[id]/cronograma?year=` — se edita por año o se pega como texto (`parseBillingSchedule` en `src/lib/billing-schedule.ts`, con ayudas para día hábil anterior/siguiente). Al guardar, si cambia la fecha de pago de un mes con datos (pago, estado de cuenta) se mueven con `moveDueDate`, y `freezeRuleMonthsWithData` congela como filas los meses de la regla que ya tienen datos antes de cambiar los días.
+
+### 6.3 Consumos, estimado y estado de cuenta
+- Los consumos (`EXPENSE` + `CREDIT_CARD` + sin cuenta) no salen de ninguna cuenta. El **estimado** de un vencimiento es la suma de los consumos de su ciclo.
+- La **deuda del estado de cuenta** (`CardStatement`, soles y opcionalmente dólares) se ingresa en `/dashboard/tarjetas/[id]/[fecha]` (`saveCardStatement`); el calendario usa `statementAmount ?? estimado`.
+- El estado de cada consumo (pendiente/pagado) no se guarda: lo calcula `chargeStatuses` (`features/cards/charges.ts`) según si el vencimiento de su ciclo está pagado.
+- “Pasar gastos a la tarjeta” (`linkCardTransactions`): convierte gastos antiguos con tarjeta y cuenta (ya descontados) en consumos.
+- Detalle `/dashboard/tarjetas/[id]?ciclo=YYYY-MM` (mes del cierre) o `?pago=YYYY-MM-DD` (vencimiento): consumos del ciclo, desglose por moneda (`card-cycle-breakdown`: consumido y pagado en soles y en dólares, y total en soles) y el pago. La lista de tarjetas muestra los consumos de los últimos ciclos.
+
+### 6.3.1 Pantallas de Tarjetas (lo que se ve primero)
+El dato principal de una tarjeta es **lo que hay que pagar**, no lo consumido: el monto del vencimiento (deuda del estado de cuenta o, si no hay, el estimado de consumos), su fecha de pago con cuenta regresiva y su estado. Lo consumido en el ciclo es secundario.
+- **Lista** (`/dashboard/tarjetas`): arriba, una frase de resumen con el total vencido (si hay), lo que falta pagar de los vencimientos pendientes, en cuántas tarjetas y cuándo es el próximo pago. Las tarjetas se ordenan: vencidas, luego por fecha de pago y las desactivadas al final. Cada tarjeta muestra el bloque "Por pagar", la **línea del ciclo** (inicio → cierre → pago, con hoy marcado) y lo consumido en el ciclo actual, y tiene un botón **Pagar** que abre el mismo modal de pago del calendario (no aparece si el vencimiento ya está pagado u omitido).
+- **Detalle**: el bloque "Por pagar" y la línea del ciclo encabezan la tarjeta del ciclo, con el pago y el enlace a la deuda del estado de cuenta. El estado de los consumos se muestra una vez para el ciclo; cada consumo lleva su propio estado solo si el ciclo está *Pagado en parte* (soles y dólares pueden diferir).
+- **Celular**: los ciclos se eligen en una fila deslizable de pastillas debajo del encabezado; las acciones de la tarjeta (editar, cronograma, eliminar) quedan compactas junto al título (cronograma solo con ícono); los consumos se ven como lista, no como tabla; una barra fija abajo muestra el monto, la cuenta regresiva y el botón Pagar mientras el vencimiento esté pendiente, vencido o pagado en parte (es la única acción de pago visible); el modal de pago se abre como hoja desde abajo (también desde el Calendario).
+
+### 6.4 Dólares y tipo de cambio
+- Un consumo en USD guarda `foreignAmount` y un `amount` en soles **estimado** (`exchangeRate = null`) con el tipo de cambio de referencia: el del BCRP del día y, si no hay, el del último pago en dólares (`latestExchangeRate`). El usuario no lo ingresa.
+- **BCRP** (`src/lib/exchange-rate.ts`): serie `PD04640PD` (TC Sistema bancario SBS, venta). Se consulta como mucho una vez al día por Lima, con timeout de 3 s y reintento tras 1 h si falla; el resultado se cachea en `MarketRate`. Nunca lanza: si no hay dato, la UI sigue funcionando. No envía datos del usuario.
+- Al pagar la parte en dólares, `applyCycleRate` fija el tipo de cambio del pago en todos los consumos USD del ciclo y recalcula sus soles exactos.
+
+### 6.5 Pago de un vencimiento (`features/cards/payments.ts`, `features/schedule/actions.ts`)
+- Pagar crea **una** transacción `CARD_PAYMENT` en la cuenta elegida (categoría “Pago de tarjeta”), enlazada por `ScheduledOccurrence.transactionId`. `markOnly` marca sin crear transacción.
+- Con deuda en dos monedas, cada parte (soles/dólares) se paga o marca por separado (`payCardPart` / `undoCardPart`): con una sola resuelta queda `PARTIAL` (“Pagado en parte”), con las dos `PAID`. Una moneda sin deuda se completa sola. El pago en dólares es otra transacción `CARD_PAYMENT` con `currency USD` (`usdTransactionId`).
+- Al pagar se guarda el estimado (`estimatedAtPayment`, `estimatedUsdAtPayment`). Si después cambian los consumos del ciclo, el calendario avisa (`cycleChange`) hasta que el usuario lo da por visto (`acknowledgeCardCycleChange`).
+- `CARD_PAYMENT` resta del saldo pero **no es gasto**: Resumen y análisis cuentan los consumos, no el pago. Borrar el pago devuelve el vencimiento a pendiente.
+
+---
+
+## 7. Calendario de pagos (`features/schedule`, `/dashboard/calendario`)
+
+### 7.1 Pagos programados
+- Un `ScheduledPayment` tipo `BILL` es una regla: nombre (también el motivo del gasto), categoría, cuenta y método propuestos, monto estimado, frecuencia, fecha inicial (su día es el día de pago) y fecha final opcional.
+- Las cuotas se calculan al vuelo (`occurrencesInRange`, con día ajustado al fin de mes con `clampedDate`). Solo se guarda una `ScheduledOccurrence` al **pagar** u **omitir**.
+- Fuentes de fechas (`loadDateSources` en `periods.ts`): regla para servicios, `CardBillingPeriod` + regla para tarjetas, `LoanInstallment` para préstamos. Todo lo que cuelga de un vencimiento se identifica por su `dueDate`.
+
+### 7.2 Acciones sobre un vencimiento
+- **Pagar** (`payOccurrence`): un servicio crea un gasto (`EXPENSE`) por el monto pagado; un préstamo crea un gasto con el desglose de la cuota en la descripción; una tarjeta, ver §6.5. `markOnly` marca sin crear gasto.
+- **Omitir** (`skipOccurrence`) y **deshacer** (`undoOccurrence`).
+- Estados mostrados: Pendiente, Vencido, Pagado en parte, Pagado, Omitido.
+
+### 7.3 Vistas
+- Grilla mensual (`calendar-month-grid`, `?month=YYYY-MM`), “Vencidos y próximos” (próximos 7 días y vencidos sin importar el mes), lista de pagos programados.
+- **Sugerencias** (`getScheduleSuggestions`): gastos con el mismo motivo presentes en ≥ 3 de los últimos 6 meses, con ≤ 2 por mes en promedio y que no están programados. Propone nombre, categoría, cuenta, método, monto (el más reciente) y día (mediana). Se muestran hasta 6.
+
+### 7.4 Calendario en el celular (`features/calendar-feed`, `src/lib/ical.ts`)
+- Botón “Sincronizar con el celular”: crea, regenera (el link viejo da 404) o desactiva el `CalendarFeed`. Token `randomBytes(24)` en base64url.
+- Ruta pública `GET /api/calendario/[token]`: `.ics` de solo lectura, sin sesión de Clerk, `Cache-Control: no-store`.
+- Eventos de día completo (fechas UTC) de hoy − 90 a hoy + 400 días: vencimientos con monto y estado, cierres de tarjeta y prepagos. Los pendientes (y prepagos sin registrar) llevan alarma 1 día antes a las 9:00 (`TRIGGER:-PT15H`); pagados y omitidos no. Cada evento trae un link “Abrir” al dominio público (`publicOrigin`, respeta proxies).
+- `getEntriesForUser` y `prepaymentsForUser` no piden sesión y solo se usan desde el feed.
+
+---
+
+## 8. Préstamos (`features/loans`, `/dashboard/prestamos`)
+
+### 8.1 Concepto
+Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámetros) y sus `LoanInstallment`. Sus vencimientos son las fechas de las cuotas, así que se pagan desde el calendario como cualquier cuota.
+
+### 8.2 Generador (`src/lib/loan.ts`)
+- Cuota fija con periodos de días reales: interés = saldo × ((1 + TEA)^(días/base) − 1); base 360 por defecto.
+- Seguro de desgravamen = % mensual sobre el saldo, prorrateado por días/30; otros cargos fijos por mes.
+- Cuota fija del banco opcional (`fixedInstallment`); si no, se calcula para cancelar en el plazo.
+- Fechas: día base mensual desde la primera cuota; `dateShift` mueve al lunes si cae domingo (`SUNDAY`) o fin de semana (`WEEKEND`), o no mueve (`NONE`).
+- **Cuota 0**: una cuota con total 0 (periodo de gracia, el interés se capitaliza) queda en el cronograma pero no es vencimiento, no se paga y no cuenta en “Cuota N/M” (`installmentNumbers`, `isPayableInstallment`).
+
+### 8.3 Prepagos
+- `LoanPrepayment` en cualquier fecha, a plazo (`TERM`: misma cuota, menos cuotas) o a cuota (`INSTALLMENT`: mismo plazo, menor cuota). Van íntegros a capital y parten el interés del periodo en dos tramos.
+- Planificado o registrado, ya cambia las cuotas siguientes: `rebuildAfter` → `rebuildSchedule`, que parte de `Loan.installments` y `Loan.baseInstallment` (así un prepago a plazo que se borra devuelve las cuotas que había quitado).
+- Registrar un prepago (`registerPrepayment`) crea el gasto (con monto bloqueado); borrar ese gasto o `undoPrepayment` lo devuelve a planificado. Estados: Planificado, Por hacer (`DUE`), Hecho.
+
+### 8.4 Pantallas y acciones
+- Lista con progreso (`loan-progress`); detalle `/dashboard/prestamos/[id]` con cronograma, prepagos y datos.
+- Crear (`createLoan`), editar datos (`updateLoanInfo`), regenerar cronograma (`regenerateLoanSchedule`), editar/borrar una cuota (`saveLoanInstallment`, `deleteLoanInstallment`), borrar préstamo.
+- **CSV** (`src/lib/loan-csv.ts`, plantilla `public/plantillas/cronograma-prestamo.csv`, columnas `cuota,fecha,capital,interes,desgravamen,otros_cargos,cuota_total,saldo`; máx. 480 cuotas): crear un préstamo desde CSV (`importLoan`, estima TEA y tasas con `estimateRates`) o reemplazar el cronograma (`importLoanSchedule`). Importar guarda las cuotas tal cual, conserva las pagadas y no recalcula.
+- Descarga del cronograma actual en CSV: `/dashboard/prestamos/[id]/cronograma` (route handler sin extensión, porque el proxy excluye las rutas `.csv` de Clerk).
+
+---
+
+## 9. Presupuestos (`features/budgets`, `/dashboard/presupuestos`)
+
+- Un `Budget` planifica gastos de algo que todavía no pasó: título, descripción, fecha (cuenta regresiva), plantilla y cuenta propuesta.
+- **Plantillas** (`templates.ts`) con líneas sugeridas: Fiesta, Evento, Construcción, Viaje, Compras (vacía) y En blanco. La categoría de cada línea se busca por nombre; si no existe, “Otros gastos”.
+- Líneas (`BudgetItem`): descripción, categoría, monto o cantidad × precio unitario.
+- **Aplicar** una línea (`applyBudgetItem`) crea una `Transaction` real en `prisma.$transaction` (se puede cambiar monto, fecha, cuenta y método) y la enlaza; “Aplicar pendientes” lo hace en lote. **Deshacer** (`undoBudgetItem`) borra el gasto. Borrar el gasto desde Transacciones devuelve la línea a pendiente (`SetNull`).
+- Barra de progreso aplicado vs. planificado; el planificado tachado si el real difiere.
+
+---
+
+## 10. Importaciones (`features/imports`, `/dashboard/importaciones`)
+
+### 10.1 Formatos (`src/lib/imports/sources.ts`)
+| Origen | Archivos | Método de pago | Lector |
+|---|---|---|---|
+| Plantilla genérica | `.csv`, `.xlsx`, `.xls` | Se elige al importar (cada fila puede traer el suyo) | `generic.ts` |
+| Yape | `.xlsx`, `.xls`, `.csv` (reporte de Movimientos) | `YAPE` | `yape.ts` |
+
+- Plantilla genérica (`public/plantillas/movimientos.csv`): `fecha, hora, tipo, monto` obligatorias; opcionales `contraparte, descripcion, categoria` (por nombre), `motivo, metodo_pago, tarjeta` (por nombre de la tarjeta), `comprobantes`.
+- Lectura con SheetJS (`readSheet`, solo servidor); cada lector recibe filas de texto y devuelve movimientos y problemas por fila.
+- Para sumar un formato: un lector nuevo y una entrada en `IMPORT_SOURCES`.
+
+### 10.2 Flujo
+1. Subir archivo eligiendo origen, cuenta por defecto, método y tarjeta por defecto (`createImport`). Se guarda `TransactionImport` con sus `ImportedMovement`.
+2. **Duplicados entre importaciones**: se saltan los movimientos cuya `fingerprint` (origen, instante, tipo, monto, contraparte y, en la genérica, descripción) ya existe en otra importación del usuario (`skippedCount`).
+3. En el detalle (`/dashboard/importaciones/[id]`) el usuario elige qué hacer con cada movimiento:
+   - **Aplicar** (`applyMovements`): crea la transacción con `createdAt = occurredAt` (hora real), categoría/motivo/método/tarjeta propuestos y comprobantes; `createdTransaction = true`.
+   - **Vincular** a una transacción existente (posible duplicado: mismo tipo y monto, ±1 día; `linkMovement`, `createdTransaction = false`).
+   - **Quitar** (`unapplyMovement`): borra la transacción si la creó el movimiento, o solo desvincula.
+   - **Descartar / restaurar** (`setMovementsDiscarded`).
+4. Borrar la transacción devuelve el movimiento a pendiente; varios movimientos pueden apuntar a la misma transacción. Borrar la importación borra sus movimientos.
+- Tarjeta: la columna `tarjeta` gana; si no viene, la tarjeta elegida al importar o la única activa.
+
+---
+
+## 11. Resumen (`/dashboard`)
+
+- Filtro de periodo (presets de §3.3, por defecto últimos 7 días) y de cuenta (por defecto la primera creada); recarga con una Server Action (`getDashboardSummaryForRangeAction`) sin navegar.
+- Métricas: Ingresos, Gastos y Balance del periodo.
+- Análisis (solo `EXPENSE`, los pagos de tarjeta no cuentan): gastos por categoría (gráfico de torta), por método de pago, gastos más altos (con % del total) y gastos recurrentes (frecuencia por motivo), más la lista de transacciones del periodo.
+
+---
+
+## 12. UI y diseño
+
+- Sistema en `.interface-design/system.md`; tokens en `src/app/globals.css`: fondo `#f5f7f6`, `--income` verde petróleo `#0e6e63` (también primario), `--expense` cobre `#b3672e`, `--destructive` `#b3402c`, radio `0.85rem`, bordes rgba.
+- Títulos de página `font-heading` itálica; montos `tabular-nums`; sin sombras ni gradientes. El color siempre significa algo (ingreso vs. gasto).
+- Layout: sidebar colapsable (`app-sidebar`), formularios en diálogo o sheet según el tamaño (`responsive-form-dialog`, `use-mobile`), confirmación de borrado (`confirm-delete-button`), toasts con `sonner`.
+- Landing en `/`, `sign-in` y `sign-up` de Clerk con `auth-shell`; ícono y Open Graph generados (`icon.tsx`, `opengraph-image.tsx`).
+- Idioma: UI, mensajes de error y comentarios en español (es-PE).
+
+---
+
+## 13. Integraciones externas
+
+| Servicio | Uso | Datos enviados |
+|---|---|---|
+| Clerk | Login y sesión | Los de la cuenta del usuario |
+| Neon (Postgres) | Base de datos | Todo |
+| BCRP (API de series) | Tipo de cambio de venta | Solo serie y rango de fechas |
+| Google Drive | Miniaturas y visor de comprobantes (desde el navegador) | El ID del archivo del link |
+| Apps de calendario (iPhone, Google) | Suscripción al `.ics` | Lo que el usuario suscribe con su token |
+
+---
+
+## 14. Fuera de alcance / limitaciones actuales
+
+- Sin tests automatizados.
+- Sin almacenamiento de archivos: comprobantes solo como links.
+- Importación solo de Yape y la plantilla genérica (no hay lectores de estados de cuenta de bancos).
+- Moneda extranjera solo en tarjetas de crédito; cuentas y demás movimientos en soles.
+- No se lleva el saldo de deudas (tarjeta o préstamo) como contabilidad: se mide el flujo de caja.
+- `README.md` es el de `create-next-app` y no describe la app.

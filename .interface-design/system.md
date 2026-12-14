@@ -63,6 +63,16 @@ Grilla lunes–domingo en `md:` (`min-h-28`, días fuera del mes en `bg-muted/30
 ### Cronograma de tarjeta
 Tabla de 12 filas (en móvil, cada fila apila sus campos): mes, consumos (`formatDayMonth`), cierre y pago con `input type="date"` y el día de la semana debajo (`formatWeekdayDayMonth`). Los meses que todavía salen de la regla llevan la mini-etiqueta "Según la regla" y el texto de los inputs en `text-muted-foreground`; los editados, "Sin guardar" en `text-primary`. El estado de cada vencimiento reutiliza `OccurrenceStatusMark` y enlaza a "Deuda del estado de cuenta".
 
+### Tarjetas
+El foco es **lo que hay que pagar**; lo consumido es secundario.
+- **Bloque "Por pagar"** (`card-due-summary.tsx`, lista y detalle): mini-etiqueta en mayúsculas ("Por pagar", "Vencido" en `text-destructive`, "Pagado en parte", "Pagado"); monto `font-sans text-2xl font-semibold tabular-nums` con `occurrenceAmountClass`; debajo `text-xs` "según estado de cuenta" o "estimado de consumos"; luego `OccurrenceStatusMark` chica + "paga el …" + cuenta regresiva en serif itálica, y `CycleChangeMark` si cambiaron los consumos.
+- **Línea del ciclo** (`card-cycle-line.tsx`, firma de Tarjetas): pista `h-1 rounded-full bg-muted` del inicio del ciclo a la fecha de pago; tramo consumido (inicio → hoy, o → cierre si ya cerró) en `bg-expense/70`; marcas `h-2.5 w-px bg-foreground/30` en cierre y pago (pago en `bg-destructive` si venció); hoy como punto `size-2 rounded-full bg-primary ring-2 ring-card`. Debajo `text-[10px]` "cierra … · paga …".
+- **Frase de resumen** de la lista: `text-sm text-muted-foreground tabular-nums`, cifras en `font-medium text-foreground`, vencido en `text-destructive`. Reemplaza a las métricas en tarjetas.
+- **Pastillas de ciclo** (`card-cycle-pills.tsx`, solo móvil): mismo patrón que las pastillas de TC, `h-10 rounded-full border px-3 text-xs` con `OccurrenceStatusMark size-3.5` + mes; activa `border-primary/20 bg-primary/10 text-primary`; fila `overflow-x-auto` que centra la activa.
+- **Consumos en móvil** (`card-charges-list.tsx`): patrón "Fila de transacción" en `divide-y`, filas `py-3`; la fila abre la edición. El estado va una vez en el encabezado (`ChargeStatusChip`); por fila solo si el ciclo está pagado en parte.
+- **Barra fija de pago** (`card-pay-bar.tsx`, `md:hidden`): `fixed inset-x-0 bottom-0 border-t bg-background` sólida (sin blur) con safe-area; monto `text-base font-semibold` + cuenta regresiva en serif itálica a la izquierda, botón Pagar a la derecha. En móvil es la única CTA de pago (el botón del bloque se oculta) y la página reserva `pb-24`.
+- **Modal de pago** (`occurrence-dialog.tsx`): en móvil es `Sheet side="bottom"` `max-h-[90dvh] rounded-t-xl` con scroll, como los formularios de `ResponsiveFormDialog`.
+
 ### Préstamos
 Tarjeta por préstamo como la de Presupuestos (chip con la entidad, próxima cuota en serif itálica con la cuenta regresiva, "Cancelado" en `text-income`). La barra `LoanProgress` muestra el capital devuelto en `bg-income` (es deuda que baja, no un gasto). El cronograma se agrupa por año con `<details>` (año actual y siguiente abiertos); cada cuota reutiliza `OccurrenceStatusMark` y un capital negativo (periodo de gracia) va en `text-destructive`.
 

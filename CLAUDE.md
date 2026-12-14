@@ -7,6 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Reglas del proyecto
 
 - No ejecutes pruebas, tests, ni el servidor de desarrollo para verificar cambios (por ejemplo `npm test`, `npm run dev`, `npm run build` con fines de comprobación). El usuario se encarga de probar los cambios manualmente. Limítate a implementar el código solicitado.
+- `SPEC.md` es la especificación funcional del proyecto. Antes de implementar cualquier cambio de funcionalidad, primero se actualiza `SPEC.md` con el comportamiento nuevo y recién después se aplica el cambio en el código, para que el spec y el código queden siempre alineados.
+- Si lo pedido choca con lo que dice `SPEC.md` (contradice una regla, cambia un comportamiento existente o deja ambigüedad sobre cómo debe quedar), no se asume nada: antes de tocar el spec o el código se hacen las preguntas necesarias para aclarar qué cambio se quiere, y se espera la respuesta.
 - La UI, los mensajes de error y los comentarios del código están en español (es-PE). Las rutas del dashboard también (`/dashboard/transacciones`, `/cuentas`, `/categorias`, `/presupuestos`).
 
 # Stack
