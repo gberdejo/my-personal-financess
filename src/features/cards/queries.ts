@@ -389,6 +389,8 @@ export async function getCardDetail(
       dueDate: c.dueDate,
       spent: sumInCycle(spending, c),
       status: entryOf(entries, c)?.status ?? null,
+      // Vencimiento del ciclo (null si es anterior a la tarjeta: no está en el calendario).
+      entry: entryOf(entries, c),
       // Lo que se pagó en ese vencimiento, por moneda (null si no se pagó).
       paid: paidOf(entryOf(entries, c)),
       selected: c.index === cycle.index,

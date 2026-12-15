@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarRange, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardFormDialog } from "@/components/finance/cards/card-form-dialog";
+import { CardHistoryList } from "@/components/finance/cards/card-history-list";
 import { CardCycleBreakdown } from "@/components/finance/cards/card-cycle-breakdown";
 import { CardChargesList } from "@/components/finance/cards/card-charges-list";
 import { CardCycleLine } from "@/components/finance/cards/card-cycle-line";
@@ -19,14 +20,9 @@ import { getAccounts } from "@/features/accounts/queries";
 import { deleteCard } from "@/features/cards/actions";
 import { getCardDetail } from "@/features/cards/queries";
 import { getCategories, getFrequentCategoryIds, getReasonSuggestions } from "@/features/categories/queries";
-import { monthLabel, toUTCDateInputValue } from "@/lib/date";
-import { formatCurrency, formatDayMonth, formatMixed, formatTransactionDate, formatUsd } from "@/lib/format";
+import { toUTCDateInputValue } from "@/lib/date";
+import { formatDayMonth, formatTransactionDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-// "Noviembre de 2026" del mes del cierre.
-function cycleTitle(closing: Date) {
-  return monthLabel(closing.getUTCFullYear(), closing.getUTCMonth() + 1);
-}
 
 export default async function TarjetaPage({
   params,
@@ -62,15 +58,23 @@ export default async function TarjetaPage({
 
   // Pestañas del celular, del ciclo más antiguo al más nuevo. Si se eligió un ciclo fuera
   // del historial (uno futuro o más viejo), se suma en su lugar.
-  const pills: CyclePill[] = [...history].reverse().map((c) => ({
+  // Solo ciclos con vencimiento: los anteriores a la tarjeta no tienen pago ni consumos.
+  const cycles = history.filter((c) => c.entry || c.isCurrent);
+  const pills: CyclePill[] = [...cycles].reverse().map((c) => ({
     key: c.key,
     closing: c.closing,
     status: c.status,
     selected: c.selected,
-    label: c.isCurrent ? "En curso" : undefined,
+    label: c.isCurrent ? "En curso" : formatDayMonth(c.dueDate),
   }));
   if (!pills.some((p) => p.selected)) {
-    pills.push({ key: cycle.key, closing: cycle.closing, status: entry?.status ?? null, selected: true });
+    pills.push({
+      key: cycle.key,
+      closing: cycle.closing,
+      status: entry?.status ?? null,
+      selected: true,
+      label: formatDayMonth(cycle.dueDate),
+    });
     pills.sort((a, b) => a.key.localeCompare(b.key));
   }
 
@@ -168,7 +172,7 @@ export default async function TarjetaPage({
       </Card>
 
       {/* Historial: se elige un ciclo y se ve su resumen, sus consumos y su pago. */}
-      <CardCyclePills className="lg:hidden" pills={pills} prevKey={pills[0]?.selected ? cycle.prevKey : null} nextKey={null} />
+      <CardCyclePills className="lg:hidden" pills={pills} prevKey={null} nextKey={null} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="pb-0 lg:col-span-2">
@@ -176,16 +180,14 @@ export default async function TarjetaPage({
             <div className="min-w-0">
               <CardTitle className="flex items-center gap-2">
                 {entry && <OccurrenceStatusMark status={entry.status} className="size-4" />}
-                <span className="truncate">{cycleTitle(cycle.closing)}</span>
+                <span className="truncate">
+                  {cycle.isCurrent ? "Ciclo en curso" : `Pago del ${formatDayMonth(cycle.dueDate)}`}
+                </span>
               </CardTitle>
               <CardDescription>
-                {cycle.isCurrent
-                  ? `En curso · cierra el ${formatDayMonth(cycle.closing)}`
-                  : cycle.isFuture
-                    ? `Ciclo siguiente · cierra el ${formatDayMonth(cycle.closing)}`
-                    : `Cerró el ${formatDayMonth(cycle.closing)}`}
-                {" · pago el "}
-                {formatDayMonth(cycle.dueDate)}
+                {cycle.isCurrent || cycle.isFuture
+                  ? `Consumos desde el ${formatDayMonth(cycle.start)} · cierra el ${formatDayMonth(cycle.closing)} · paga el ${formatDayMonth(cycle.dueDate)}`
+                  : `Consumos del ${formatDayMonth(cycle.start)} al ${formatDayMonth(cycle.closing)} · cerró el ${formatDayMonth(cycle.closing)}`}
                 {cycle.isFocus && " · el que toca pagar"}
                 {!cycle.fromSchedule && " · según la regla"}
               </CardDescription>
@@ -206,9 +208,6 @@ export default async function TarjetaPage({
                   está en el calendario.
                 </p>
               )}
-              <p className="text-xs text-muted-foreground">
-                Consumos del {formatDayMonth(cycle.start)} al {formatDayMonth(cycle.closing)}
-              </p>
               <CardCycleBreakdown spent={cycle.spent} charges={charges} entry={entry} />
 
               {legacyCount > 0 && (
@@ -251,52 +250,10 @@ export default async function TarjetaPage({
         <Card className="hidden self-start pb-0 lg:flex">
           <CardHeader>
             <CardTitle>Historial</CardTitle>
-            <CardDescription>Lo consumido y lo pagado en cada ciclo.</CardDescription>
+            <CardDescription>Elegí un ciclo para ver sus consumos y su pago.</CardDescription>
           </CardHeader>
           <CardContent className="px-0">
-            <ul>
-              {history.map((c) => (
-                <li key={c.key} className="border-t">
-                  <Link
-                    href={`?ciclo=${c.key}`}
-                    aria-current={c.selected ? "page" : undefined}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/60",
-                      c.selected && "bg-muted/60"
-                    )}
-                  >
-                    {c.status ? (
-                      <OccurrenceStatusMark status={c.status} />
-                    ) : (
-                      <span aria-hidden className="size-5 shrink-0" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {c.isCurrent ? "En curso" : cycleTitle(c.closing)}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.paid
-                          ? `Pagaste ${formatMixed(c.paid.pen, c.paid.usd)}${c.status === "PARTIAL" ? " (en parte)" : ""}`
-                          : c.status === "OVERDUE"
-                            ? `Vencido el ${formatDayMonth(c.dueDate)}`
-                            : c.status === "SKIPPED"
-                              ? "Omitido"
-                              : c.isCurrent
-                                ? `Cierra el ${formatDayMonth(c.closing)}`
-                                : c.isFocus
-                                  ? `Por pagar · vence el ${formatDayMonth(c.dueDate)}`
-                                  : `${formatDayMonth(c.start)} – ${formatDayMonth(c.closing)} · paga ${formatDayMonth(c.dueDate)}`}
-                      </p>
-                    </div>
-                    {/* Soles y dólares en líneas separadas: juntos no dejan lugar al nombre del ciclo. */}
-                    <span className="flex shrink-0 flex-col items-end text-sm font-semibold text-expense tabular-nums">
-                      {(c.spent.pen > 0 || c.spent.usd <= 0) && <span>{formatCurrency(c.spent.pen)}</span>}
-                      {c.spent.usd > 0 && <span>{formatUsd(c.spent.usd)}</span>}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <CardHistoryList cycles={cycles} />
           </CardContent>
         </Card>
       </div>
