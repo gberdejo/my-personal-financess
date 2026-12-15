@@ -26,10 +26,22 @@ export type CardFormValues = {
 };
 
 // Alta y edición de una tarjeta de crédito. Una tarjeta es un pago programado
-// de tipo CREDIT_CARD: sus vencimientos aparecen en el calendario.
-export function CardFormDialog({ card }: { card?: CardFormValues }) {
+// de tipo CREDIT_CARD: sus vencimientos aparecen en el calendario. Con `open` y
+// `onOpenChange` se abre desde afuera (p. ej. el menú del detalle) y no muestra botón.
+export function CardFormDialog({
+  card,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  card?: CardFormValues;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const isEdit = Boolean(card);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const [state, formAction, pending] = useActionState(
     card ? updateScheduledPayment.bind(null, card.id) : createScheduledPayment,
     null
@@ -37,29 +49,32 @@ export function CardFormDialog({ card }: { card?: CardFormValues }) {
   const formRef = useRef<HTMLFormElement>(null);
   const wasPending = useRef(false);
 
+  // `setOpen` cambia en cada render, pero el efecto solo actúa cuando termina de guardar.
   useEffect(() => {
     if (wasPending.current && !pending && !state?.error) {
       setOpen(false);
       if (!isEdit) formRef.current?.reset();
     }
     wasPending.current = pending;
-  }, [pending, state, isEdit]);
+  }, [pending, state, isEdit, setOpen]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {isEdit ? (
-          <Button variant="outline" size="sm">
-            <Pencil />
-            Editar
-          </Button>
-        ) : (
-          <Button>
-            <Plus />
-            Nueva tarjeta
-          </Button>
-        )}
-      </DialogTrigger>
+      {!controlled && (
+        <DialogTrigger asChild>
+          {isEdit ? (
+            <Button variant="outline" size="sm">
+              <Pencil />
+              Editar
+            </Button>
+          ) : (
+            <Button>
+              <Plus />
+              Nueva tarjeta
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar tarjeta" : "Nueva tarjeta de crédito"}</DialogTitle>

@@ -1,22 +1,30 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardFormDialog } from "@/components/finance/cards/card-form-dialog";
 import { CardCycleLine } from "@/components/finance/cards/card-cycle-line";
-import { amountToPay, CardDueSummary, needsPayment } from "@/components/finance/cards/card-due-summary";
+import { amountToPay, CardDueSummary } from "@/components/finance/cards/card-due-summary";
 import { OccurrenceDialog } from "@/components/finance/schedule/occurrence-dialog";
+import { OccurrenceStatusMark } from "@/components/finance/schedule/occurrence-row";
 import { getAccounts } from "@/features/accounts/queries";
 import { getCards, type CardSummary } from "@/features/cards/queries";
 import { daysUntil } from "@/lib/date";
 import { formatCountdown, formatDayMonth, formatMixed, roundMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+// ¿La tarjeta tiene algo por pagar? Un vencimiento vencido, pagado en parte o pendiente con
+// el ciclo ya cerrado. Si solo tiene el ciclo en curso (todavía abierto) o ya pagó, está al día.
+function hasDue(card: CardSummary) {
+  const next = card.next;
+  if (!card.active || !next) return false;
+  if (next.status === "OVERDUE" || next.status === "PARTIAL") return true;
+  return next.status === "PENDING" && !next.entry.cycle?.open;
+}
+
 // Frase de resumen: lo vencido, lo que falta pagar en total y cuándo es el próximo pago.
 function DueSentence({ cards }: { cards: CardSummary[] }) {
-  const due = cards.flatMap((card) =>
-    card.active && card.next && needsPayment(card.next.status) ? [card.next] : []
-  );
+  const due = cards.flatMap((card) => (hasDue(card) && card.next ? [card.next] : []));
   if (due.length === 0) return null;
 
   const sum = (items: typeof due) =>
@@ -58,6 +66,9 @@ function DueSentence({ cards }: { cards: CardSummary[] }) {
 
 export default async function TarjetasPage() {
   const [cards, accounts] = await Promise.all([getCards(), getAccounts()]);
+  // Las que piden acción van grandes arriba; las demás, en filas compactas (desactivadas al final).
+  const dueCards = cards.filter(hasDue);
+  const restCards = cards.filter((card) => !hasDue(card));
 
   return (
     <div className="flex flex-col gap-4">
@@ -81,78 +92,124 @@ export default async function TarjetasPage() {
           </CardHeader>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map((card) => {
-            const href = `/dashboard/tarjetas/${card.id}`;
-            const next = card.next;
-            const entryCycle = next?.entry.cycle ?? null;
-            return (
-              <Card
-                key={card.id}
-                className={cn("h-full transition-colors hover:border-primary/40", !card.active && "opacity-60")}
-              >
-                <CardHeader>
-                  <span className="w-fit rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                    {card.active ? "Tarjeta de crédito" : "Desactivada"}
-                  </span>
-                  <CardTitle className="text-lg">
-                    <Link href={href} className="hover:underline">
-                      {card.name}
-                    </Link>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-1 flex-col gap-4">
-                  {next ? (
-                    <CardDueSummary entry={next.entry} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      {card.active ? "Sin vencimientos próximos." : "No sale en el calendario mientras esté desactivada."}
-                    </p>
-                  )}
+        <>
+          {dueCards.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {dueCards.map((card) => (
+                <DueCard key={card.id} card={card} accounts={accounts} />
+              ))}
+            </div>
+          )}
 
-                  {next && entryCycle && (
-                    <CardCycleLine
-                      start={entryCycle.start}
-                      closing={entryCycle.closing}
-                      dueDate={next.dueDate}
-                      overdue={next.status === "OVERDUE"}
-                    />
-                  )}
-
-                  {card.current && (
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      Ciclo actual · del {formatDayMonth(card.current.start)} al {formatDayMonth(card.current.closing)}
-                      {" · "}
-                      <span className="font-medium text-expense">
-                        {formatMixed(card.current.spent.pen, card.current.spent.usd)}
-                      </span>{" "}
-                      consumido
-                    </p>
-                  )}
-
-                  <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
-                    {next && needsPayment(next.status) ? (
-                      <OccurrenceDialog entry={next.entry} accounts={accounts}>
-                        <Button className="h-10 px-4">
-                          {next.status === "PARTIAL" ? "Pagar lo que falta" : "Pagar"}
-                        </Button>
-                      </OccurrenceDialog>
-                    ) : (
-                      <span />
-                    )}
-                    <Button asChild variant="ghost" className="h-10">
-                      <Link href={href}>
-                        Ver detalle
-                        <ArrowRight />
-                      </Link>
-                    </Button>
-                  </div>
-                </CardContent>
+          {restCards.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h2 className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">Al día</h2>
+              <Card className="gap-0 py-0">
+                <ul className="divide-y">
+                  {restCards.map((card) => (
+                    <UpToDateRow key={card.id} card={card} />
+                  ))}
+                </ul>
               </Card>
-            );
-          })}
-        </div>
+            </section>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+// Tarjeta con algo por pagar: toda la tarjeta abre el detalle (link estirado sobre la Card) y
+// Pagar queda por encima para pagar sin entrar.
+function DueCard({ card, accounts }: { card: CardSummary; accounts: { id: string; name: string }[] }) {
+  const next = card.next!;
+  const entryCycle = next.entry.cycle;
+  return (
+    <Card className="relative h-full transition-colors hover:ring-primary/30 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/50">
+      <CardHeader>
+        <CardTitle className="text-lg">
+          <Link
+            href={`/dashboard/tarjetas/${card.id}`}
+            className="flex items-center gap-1 outline-none after:absolute after:inset-0 after:rounded-xl"
+          >
+            <span className="truncate">{card.name}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+          </Link>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-4">
+        <div className="flex items-end justify-between gap-3">
+          <CardDueSummary entry={next.entry} />
+          <OccurrenceDialog entry={next.entry} accounts={accounts}>
+            <Button className="relative z-10 h-10 shrink-0 px-4">
+              {next.status === "PARTIAL" ? "Pagar lo que falta" : "Pagar"}
+            </Button>
+          </OccurrenceDialog>
+        </div>
+
+        {entryCycle && (
+          <CardCycleLine
+            start={entryCycle.start}
+            closing={entryCycle.closing}
+            dueDate={next.dueDate}
+            overdue={next.status === "OVERDUE"}
+          />
+        )}
+
+        {card.current && (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Llevás{" "}
+            <span className="font-medium text-expense">
+              {formatMixed(card.current.spent.pen, card.current.spent.usd)}
+            </span>{" "}
+            en el ciclo en curso · cierra el {formatDayMonth(card.current.closing)}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Tarjeta al día (o desactivada): una fila con lo consumido en el ciclo en curso.
+function UpToDateRow({ card }: { card: CardSummary }) {
+  const next = card.next;
+  const spent = card.current?.spent ?? { pen: 0, usd: 0 };
+  const context = !card.active
+    ? "Desactivada"
+    : next?.status === "PAID"
+      ? `Pagado · vencimiento del ${formatDayMonth(next.dueDate)}`
+      : card.current
+        ? `Cierra el ${formatDayMonth(card.current.closing)} · paga el ${formatDayMonth(card.current.dueDate)}`
+        : "Sin vencimientos próximos";
+
+  return (
+    <li className={cn(!card.active && "opacity-60")}>
+      <Link
+        href={`/dashboard/tarjetas/${card.id}`}
+        className="flex items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60"
+      >
+        {next && card.active ? (
+          <OccurrenceStatusMark status={next.status} />
+        ) : (
+          <span aria-hidden className="size-5 shrink-0" />
+        )}
+        <span className="block min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{card.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{context}</span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end">
+          <span
+            className={cn(
+              "text-sm font-semibold tabular-nums",
+              spent.pen > 0 || spent.usd > 0 ? "text-expense" : "text-muted-foreground"
+            )}
+          >
+            {formatMixed(spent.pen, spent.usd)}
+          </span>
+          <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">consumido</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
+    </li>
   );
 }

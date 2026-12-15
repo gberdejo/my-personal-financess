@@ -31,9 +31,18 @@ function ChargeAmount({ charge }: { charge: CardCharge }) {
   return <>-{formatCurrency(charge.amount)}</>;
 }
 
-function ChargeEdit({ charge, context }: { charge: CardCharge; context: ChargeEditContext }) {
+function ChargeEdit({
+  charge,
+  context,
+  trigger,
+}: {
+  charge: CardCharge;
+  context: ChargeEditContext;
+  trigger?: React.ReactNode;
+}) {
   return (
     <EditTransactionDialog
+      trigger={trigger}
       transactionId={charge.id}
       kind={charge.kind}
       currentDate={toUTCDateInputValue(charge.date)}
@@ -71,19 +80,32 @@ export function CardChargesList({
   return (
     <>
       <ul className="divide-y border-t md:hidden">
+        {/* En el celular la fila entera abre la edición: es un blanco más grande que un lápiz. */}
         {charges.map((charge) => (
-          <li key={charge.id} className="flex items-center gap-2 py-3 pr-2 pl-4">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{label(charge)}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {charge.categoryName} · {formatTransactionDateTime(charge.date, charge.createdAt)}
-              </p>
-              {rowStatus && <ChargeStatusChip status={rowStatus(charge)} className="mt-1" />}
-            </div>
-            <span className="shrink-0 text-right text-sm font-medium whitespace-nowrap text-expense tabular-nums">
-              <ChargeAmount charge={charge} />
-            </span>
-            <ChargeEdit charge={charge} context={context} />
+          <li key={charge.id}>
+            <ChargeEdit
+              charge={charge}
+              context={context}
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`Editar ${label(charge)}`}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60 active:bg-muted/60"
+                >
+                  {/* Dentro de un botón solo va contenido en línea: spans en bloque, no div ni p. */}
+                  <span className="block min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{label(charge)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {charge.categoryName} · {formatTransactionDateTime(charge.date, charge.createdAt)}
+                    </span>
+                    {rowStatus && <ChargeStatusChip status={rowStatus(charge)} className="mt-1" />}
+                  </span>
+                  <span className="shrink-0 text-right text-sm font-medium whitespace-nowrap text-expense tabular-nums">
+                    <ChargeAmount charge={charge} />
+                  </span>
+                </button>
+              }
+            />
           </li>
         ))}
       </ul>

@@ -60,12 +60,15 @@ export function LinkCardTransactionsDialog({
 
   const total = candidates.filter((c) => selected.has(c.id)).reduce((sum, c) => sum + c.amount, 0);
 
+  // Sin gastos para pasar, el botón no aporta nada.
+  if (candidates.length === 0) return null;
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Link2 />
-          Pasar gastos a la tarjeta
+          {candidates.length === 1 ? "Pasar 1 gasto" : `Pasar ${candidates.length} gastos`}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
@@ -77,38 +80,34 @@ export function LinkCardTransactionsDialog({
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="flex flex-col gap-4">
-          {candidates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No hay otros gastos en este ciclo.</p>
-          ) : (
-            <ul className="-mx-1 flex max-h-80 flex-col overflow-y-auto">
-              {candidates.map((candidate) => (
-                <li key={candidate.id}>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2 hover:bg-muted/60">
-                    <input
-                      type="checkbox"
-                      name="transactionId"
-                      value={candidate.id}
-                      checked={selected.has(candidate.id)}
-                      onChange={() => toggle(candidate.id)}
-                      className="size-4 shrink-0 accent-primary"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{candidate.label}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {formatTransactionDate(candidate.date)} · {candidate.categoryName} ·{" "}
-                        <span className={candidate.legacyCard ? "text-amber-700 dark:text-amber-400" : undefined}>
-                          {sourceLabel(candidate)}
-                        </span>
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-sm font-medium text-expense tabular-nums">
-                      -{formatCurrency(candidate.amount)}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="-mx-1 flex max-h-80 flex-col overflow-y-auto">
+            {candidates.map((candidate) => (
+              <li key={candidate.id}>
+                <label className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2 hover:bg-muted/60">
+                  <input
+                    type="checkbox"
+                    name="transactionId"
+                    value={candidate.id}
+                    checked={selected.has(candidate.id)}
+                    onChange={() => toggle(candidate.id)}
+                    className="size-4 shrink-0 accent-primary"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{candidate.label}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {formatTransactionDate(candidate.date)} · {candidate.categoryName} ·{" "}
+                      <span className={candidate.legacyCard ? "text-amber-700 dark:text-amber-400" : undefined}>
+                        {sourceLabel(candidate)}
+                      </span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-medium text-expense tabular-nums">
+                    -{formatCurrency(candidate.amount)}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
 
           {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
 

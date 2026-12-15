@@ -49,6 +49,7 @@ export function EditTransactionDialog({
   categories: initialCategories,
   frequentCategoryIds,
   reasonSuggestions,
+  trigger,
 }: {
   transactionId: string;
   kind: MovementKind;
@@ -75,6 +76,8 @@ export function EditTransactionDialog({
   frequentCategoryIds: string[];
   // Por id de categoría.
   reasonSuggestions: Record<string, ReasonSuggestion[]>;
+  // Disparador propio (p. ej. la fila entera de un consumo en el celular); si no, el lápiz.
+  trigger?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [categories, setCategories] = useState(initialCategories);
@@ -156,10 +159,12 @@ export function EditTransactionDialog({
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-          <Pencil className="size-4" />
-          <span className="sr-only">Editar movimiento</span>
-        </Button>
+        trigger ?? (
+          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+            <Pencil className="size-4" />
+            <span className="sr-only">Editar movimiento</span>
+          </Button>
+        )
       }
       title="Editar movimiento"
       description={

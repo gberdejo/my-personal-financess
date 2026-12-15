@@ -44,6 +44,7 @@ export function TransactionFormDialog({
   defaultCardId = null,
   defaultAccountId = null,
   defaultKind = null,
+  trigger,
 }: {
   accounts: AccountOption[];
   incomeCategories: CategoryOption[];
@@ -58,6 +59,8 @@ export function TransactionFormDialog({
   defaultAccountId?: string | null;
   // Tipo del filtro de Transacciones: el modal abre en esa pestaña (Gasto si no hay).
   defaultKind?: MovementKind | null;
+  // Disparador propio (p. ej. "+ Consumo" en el detalle de una tarjeta); si no, "Agregar movimiento".
+  trigger?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const initialKind: MovementKind = defaultKind ?? "EXPENSE";
@@ -133,17 +136,20 @@ export function TransactionFormDialog({
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
-        <Button>
-          <Plus />
-          Agregar movimiento
-        </Button>
+        trigger ?? (
+          <Button>
+            <Plus />
+            Agregar movimiento
+          </Button>
+        )
       }
       title="Nuevo movimiento"
       description="Registrá un ingreso o un gasto."
       action={formAction}
       formRef={formRef}
       footer={
-        <Button type="submit" disabled={pending || accounts.length === 0}>
+        // Un consumo con tarjeta no sale de ninguna cuenta: se puede guardar aunque no haya cuentas.
+        <Button type="submit" disabled={pending || (accounts.length === 0 && !isCharge)}>
           {pending ? "Guardando…" : "Guardar"}
         </Button>
       }

@@ -6,6 +6,23 @@ import { cn } from "@/lib/utils";
 
 type Charge = { currency: "PEN" | "USD"; amount: number; foreignAmount: number | null };
 
+type Part = NonNullable<CalendarEntry["parts"]>["pen"];
+
+// ¿La moneda tuvo movimiento en el ciclo? Consumos, deuda pendiente o algo pagado.
+function hasActivity(spent: number, part: Part | null) {
+  return spent > 0 || (!!part && (part.settled ? part.amount > 0 : part.pending > 0));
+}
+
+// Monedas que muestra el desglose: las que tuvieron movimiento (soles si ninguna tuvo).
+export function breakdownCurrencies(spent: { pen: number; usd: number }, entry: CalendarEntry | null) {
+  const shown = {
+    PEN: hasActivity(spent.pen, entry?.parts?.pen ?? null),
+    USD: hasActivity(spent.usd, entry?.parts?.usd ?? null),
+  };
+  if (!shown.PEN && !shown.USD) shown.PEN = true;
+  return shown;
+}
+
 // Ciclo de una tarjeta por moneda: cuánto se consumió y cuánto se pagó, en soles y en
 // dólares, como las columnas de un estado de cuenta. Abajo, el total en soles de ambos.
 export function CardCycleBreakdown({
@@ -32,10 +49,14 @@ export function CardCycleBreakdown({
   const paidUsd = parts?.usd.settled ? parts.usd.amount : 0;
   const paidUsdInSoles = paidUsd > 0 && rate !== null ? toSoles(paidUsd, rate) : 0;
 
+  // La moneda sin movimiento no se muestra: una fila "Sin consumos · —" no dice nada.
+  const shown = breakdownCurrencies(spent, entry);
   const rows = [
     { key: "PEN" as const, label: "Soles", spent: spent.pen, count: counts.PEN, part: parts?.pen ?? null, money: formatCurrency },
     { key: "USD" as const, label: "Dólares", spent: spent.usd, count: counts.USD, part: parts?.usd ?? null, money: formatUsd },
-  ];
+  ].filter((row) => shown[row.key]);
+  // El total en soles solo suma algo si hay dólares.
+  const showTotal = shown.USD;
 
   return (
     <div className="overflow-hidden rounded-xl border">
@@ -51,7 +72,7 @@ export function CardCycleBreakdown({
         return (
           <div
             key={row.key}
-            className="grid grid-cols-[5rem_1fr_1fr] items-start gap-3 border-b px-3 py-2.5 sm:grid-cols-[7rem_1fr_1.4fr]"
+            className="grid grid-cols-[5rem_1fr_1fr] items-start gap-3 border-b px-3 py-2.5 last:border-b-0 sm:grid-cols-[7rem_1fr_1.4fr]"
           >
             <span className="pt-0.5 text-sm font-medium">{row.label}</span>
 
@@ -111,21 +132,23 @@ export function CardCycleBreakdown({
         );
       })}
 
-      <div className="grid grid-cols-[5rem_1fr_1fr] items-start gap-3 px-3 py-2.5 sm:grid-cols-[7rem_1fr_1.4fr]">
-        <span className="pt-0.5 text-xs text-muted-foreground">Total en S/</span>
-        <div className="flex flex-col">
+      {showTotal && (
+        <div className="grid grid-cols-[5rem_1fr_1fr] items-start gap-3 px-3 py-2.5 sm:grid-cols-[7rem_1fr_1.4fr]">
+          <span className="pt-0.5 text-xs text-muted-foreground">Total en S/</span>
+          <div className="flex flex-col">
+            <span className="text-sm font-medium tabular-nums">
+              {spent.usd > 0 && rate === null && "≈ "}
+              {formatCurrency(spent.pen + usdInSoles)}
+            </span>
+            {spent.usd > 0 && rate === null && (
+              <span className="text-xs text-muted-foreground">dólares estimados</span>
+            )}
+          </div>
           <span className="text-sm font-medium tabular-nums">
-            {spent.usd > 0 && rate === null && "≈ "}
-            {formatCurrency(spent.pen + usdInSoles)}
+            {paidPen + paidUsdInSoles > 0 ? formatCurrency(paidPen + paidUsdInSoles) : "—"}
           </span>
-          {spent.usd > 0 && rate === null && (
-            <span className="text-xs text-muted-foreground">dólares estimados</span>
-          )}
         </div>
-        <span className="text-sm font-medium tabular-nums">
-          {paidPen + paidUsdInSoles > 0 ? formatCurrency(paidPen + paidUsdInSoles) : "—"}
-        </span>
-      </div>
+      )}
     </div>
   );
 }

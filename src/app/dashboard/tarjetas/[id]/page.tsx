@@ -1,21 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarRange, Info } from "lucide-react";
+import { ArrowLeft, Info, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CardFormDialog } from "@/components/finance/cards/card-form-dialog";
+import { CardActionsMenu } from "@/components/finance/cards/card-actions-menu";
 import { CardHistoryList } from "@/components/finance/cards/card-history-list";
-import { CardCycleBreakdown } from "@/components/finance/cards/card-cycle-breakdown";
+import { breakdownCurrencies, CardCycleBreakdown } from "@/components/finance/cards/card-cycle-breakdown";
 import { CardChargesList } from "@/components/finance/cards/card-charges-list";
 import { CardCycleLine } from "@/components/finance/cards/card-cycle-line";
 import { CardCyclePills, type CyclePill } from "@/components/finance/cards/card-cycle-pills";
 import { CardDueSummary, needsPayment } from "@/components/finance/cards/card-due-summary";
 import { CardPayBar } from "@/components/finance/cards/card-pay-bar";
 import { ChargeStatusChip } from "@/components/finance/cards/charge-status-chip";
-import { ConfirmDeleteButton } from "@/components/finance/shared/confirm-delete-button";
 import { LinkCardTransactionsDialog } from "@/components/finance/cards/link-card-transactions-dialog";
 import { OccurrenceDialog } from "@/components/finance/schedule/occurrence-dialog";
 import { OccurrenceStatusMark } from "@/components/finance/schedule/occurrence-row";
+import { TransactionFormDialog } from "@/components/finance/transactions/transaction-form-dialog";
 import { getAccounts } from "@/features/accounts/queries";
 import { deleteCard } from "@/features/cards/actions";
 import { getCardDetail } from "@/features/cards/queries";
@@ -37,9 +37,10 @@ export default async function TarjetaPage({
   const detail = await getCardDetail(id, { cycle: ciclo, payment: pago });
   if (!detail) notFound();
 
-  const [accounts, categories, frequentCategoryIds, reasonSuggestions] = await Promise.all([
+  const [accounts, categories, incomeCategories, frequentCategoryIds, reasonSuggestions] = await Promise.all([
     getAccounts(),
     getCategories("EXPENSE"),
+    getCategories("INCOME"),
     getFrequentCategoryIds(),
     getReasonSuggestions(),
   ]);
@@ -53,8 +54,19 @@ export default async function TarjetaPage({
     paid || (entry?.status === "PARTIAL" && !!entry.parts?.[currency === "USD" ? "usd" : "pen"].settled);
   // Con el ciclo pagado en parte, soles y dólares pueden tener distinto estado: va por consumo.
   const partial = entry?.status === "PARTIAL";
-  // En el celular, la barra fija es el único botón de pago mientras falte pagar.
+  // En el celular, la barra fija de pago aparece al bajar, cuando "Pagar ahora" sale de la pantalla.
   const payBar = !!focus && needsPayment(focus.entry.status);
+  // Moneda sin movimiento en el ciclo: el desglose la oculta y, si todavía se puede pagar,
+  // ofrece cargarle deuda desde el modal de pago.
+  const shown = breakdownCurrencies(cycle.spent, entry);
+  const hiddenCurrency =
+    !entry || !needsPayment(entry.status)
+      ? null
+      : !shown.USD && !entry.parts?.usd.settled
+        ? "dólares"
+        : !shown.PEN && !entry.parts?.pen.settled
+          ? "soles"
+          : null;
 
   // Pestañas del celular, del ciclo más antiguo al más nuevo. Si se eligió un ciclo fuera
   // del historial (uno futuro o más viejo), se suma en su lugar.
@@ -91,56 +103,46 @@ export default async function TarjetaPage({
 
   return (
     <div className={cn("flex flex-col gap-4", payBar && "pb-24 md:pb-0")}>
+      {/* Blanco de 40 px: es lo que más se toca en el celular para volver. */}
       <Link
         href="/dashboard/tarjetas"
-        className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="-my-2 -ml-2 flex h-10 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
         Tarjetas
       </Link>
 
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="w-fit rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-            {card.active ? "Tarjeta de crédito" : "Desactivada"}
-          </span>
+          {!card.active && (
+            <span className="w-fit rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+              Desactivada
+            </span>
+          )}
           <h1 className="truncate font-heading text-2xl font-medium italic md:text-3xl">{card.name}</h1>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <CardFormDialog
-            card={{
-              id: card.id,
-              name: card.name,
-              closingDate: toUTCDateInputValue(card.nextClosing),
-              dueDate: toUTCDateInputValue(card.nextDue),
-              active: card.active,
-            }}
-          />
-          <Button asChild variant="outline" size="sm" className="max-sm:size-8 max-sm:px-0">
-            <Link href={`/dashboard/tarjetas/${card.id}/cronograma?year=${cycle.closing.getUTCFullYear()}`}>
-              <CalendarRange />
-              <span className="max-sm:sr-only">Cronograma</span>
-            </Link>
-          </Button>
-          {!card.hasCharges && (
-            <ConfirmDeleteButton
-              title={`¿Eliminar “${card.name}”?`}
-              description="Se borran su cronograma, la deuda ingresada, y deja de salir en el calendario. Los pagos que ya hiciste se conservan en su cuenta."
-              onConfirm={deleteCard.bind(null, card.id)}
-            />
-          )}
-        </div>
+        <CardActionsMenu
+          card={{
+            id: card.id,
+            name: card.name,
+            closingDate: toUTCDateInputValue(card.nextClosing),
+            dueDate: toUTCDateInputValue(card.nextDue),
+            active: card.active,
+          }}
+          scheduleHref={`/dashboard/tarjetas/${card.id}/cronograma?year=${cycle.closing.getUTCFullYear()}`}
+          onDelete={card.hasCharges ? null : deleteCard.bind(null, card.id)}
+        />
       </div>
 
-      {/* Pagar ahora: siempre el vencimiento que toca pagar, mire el ciclo que mire. */}
-      <Card>
+      {/* Pagar ahora: siempre el vencimiento que toca pagar, mire el ciclo que mire. La barra
+          fija del celular aparece cuando esta tarjeta sale de la pantalla. */}
+      <Card id="pagar-ahora">
         <CardContent className="flex flex-col gap-4">
           {focus ? (
             <>
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                 <CardDueSummary entry={focus.entry} />
-                {/* En el celular, mientras falte pagar, el botón está en la barra fija. */}
-                <div className={cn("flex items-center", payBar && "max-md:hidden")}>
+                <div className="flex items-center">
                   <OccurrenceDialog entry={focus.entry} accounts={accounts}>
                     <Button variant={payBar ? "default" : "outline"} className="h-10 px-4">
                       {focus.entry.status === "PARTIAL"
@@ -208,7 +210,20 @@ export default async function TarjetaPage({
                   está en el calendario.
                 </p>
               )}
-              <CardCycleBreakdown spent={cycle.spent} charges={charges} entry={entry} />
+              <div className="flex flex-col gap-1.5">
+                <CardCycleBreakdown spent={cycle.spent} charges={charges} entry={entry} />
+                {entry && hiddenCurrency && (
+                  <OccurrenceDialog entry={entry} accounts={accounts}>
+                    <button
+                      type="button"
+                      className="flex w-fit items-center gap-1 py-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Plus className="size-3" />
+                      Agregar deuda en {hiddenCurrency}
+                    </button>
+                  </OccurrenceDialog>
+                )}
+              </div>
 
               {legacyCount > 0 && (
                 <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
@@ -216,7 +231,7 @@ export default async function TarjetaPage({
                   {legacyCount === 1
                     ? "Hay 1 gasto con tarjeta de crédito en este ciclo que se descontó de una cuenta."
                     : `Hay ${legacyCount} gastos con tarjeta de crédito en este ciclo que se descontaron de una cuenta.`}{" "}
-                  Si son de esta tarjeta, pasalos con “Pasar gastos a la tarjeta”: dejan de restar de su cuenta y se
+                  Si son de esta tarjeta, pasalos con el botón “Pasar” de Consumos: dejan de restar de su cuenta y se
                   pagan con el periodo.
                 </p>
               )}
@@ -230,7 +245,27 @@ export default async function TarjetaPage({
                     <ChargeStatusChip status={chargePaid("PEN") ? "PAID" : "PENDING"} />
                   )}
                 </h2>
-                <LinkCardTransactionsDialog cardId={card.id} cardName={card.name} candidates={candidates} />
+                <div className="flex shrink-0 items-center gap-2">
+                  <LinkCardTransactionsDialog cardId={card.id} cardName={card.name} candidates={candidates} />
+                  {card.active && (
+                    <TransactionFormDialog
+                      accounts={accounts}
+                      incomeCategories={incomeCategories}
+                      expenseCategories={categories}
+                      frequentCategoryIds={frequentCategoryIds}
+                      reasonSuggestions={reasonSuggestions}
+                      defaultKind="EXPENSE"
+                      defaultPaymentMethod="CREDIT_CARD"
+                      defaultCardId={card.id}
+                      trigger={
+                        <Button variant="outline" size="sm">
+                          <Plus />
+                          Consumo
+                        </Button>
+                      }
+                    />
+                  )}
+                </div>
               </div>
               {charges.length === 0 ? (
                 <p className="border-t px-(--card-spacing) py-4 text-sm text-muted-foreground">
@@ -258,7 +293,7 @@ export default async function TarjetaPage({
         </Card>
       </div>
 
-      {focus && <CardPayBar entry={focus.entry} accounts={accounts} />}
+      {focus && <CardPayBar entry={focus.entry} accounts={accounts} watchId="pagar-ahora" />}
     </div>
   );
 }

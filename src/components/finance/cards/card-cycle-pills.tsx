@@ -66,7 +66,9 @@ export function CardCyclePills({
                 PILL,
                 pill.selected
                   ? "border-primary/20 bg-primary/10 text-primary"
-                  : "text-foreground hover:bg-muted/60"
+                  : pill.status === "OVERDUE"
+                    ? "border-destructive/40 text-destructive hover:bg-destructive/5"
+                    : "text-foreground hover:bg-muted/60"
               )}
             >
               {pill.status && <OccurrenceStatusMark status={pill.status} className="size-3.5" />}
