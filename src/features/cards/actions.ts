@@ -25,39 +25,53 @@ function readPositive(raw: string) {
   return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
 }
 
-// Deuda del estado de cuenta de un vencimiento. Vacío = se borra y el calendario
-// vuelve al estimado.
-export async function saveCardStatement(
+// Deuda del estado de cuenta de una moneda de un vencimiento, desde el modal de pago.
+// Vacío = esa moneda vuelve al estimado de consumos; sin ninguna de las dos, se borra.
+// No se toca una parte ya pagada o marcada.
+export async function saveCardStatementPart(
   scheduledPaymentId: string,
   dueDateValue: string,
+  part: "PEN" | "USD",
   _prevState: CardActionState,
   formData: FormData
 ): Promise<CardActionState> {
   const userId = await requireUserId();
+  const label = part === "PEN" ? "en soles" : "en dólares";
 
   const due = await findCardDue(userId, scheduledPaymentId, dueDateValue);
   if (!due) return { error: "Vencimiento inválido." };
 
   const raw = String(formData.get("amount") ?? "").trim();
-  const rawUsd = String(formData.get("amountUsd") ?? "").trim();
-  const where = { scheduledPaymentId_dueDate: { scheduledPaymentId: due.payment.id, dueDate: due.dueDate } };
+  const amount = raw ? readPositive(raw) : null;
+  if (raw && amount === null) return { error: `La deuda ${label} debe ser mayor a 0.` };
 
-  if (!raw && !rawUsd) {
-    await prisma.cardStatement.deleteMany({ where: { scheduledPaymentId: due.payment.id, dueDate: due.dueDate } });
+  const key = { scheduledPaymentId: due.payment.id, dueDate: due.dueDate };
+  const [occurrence, statement] = await Promise.all([
+    prisma.scheduledOccurrence.findUnique({
+      where: { scheduledPaymentId_dueDate: key },
+      select: { status: true, penSettled: true, usdSettled: true },
+    }),
+    prisma.cardStatement.findUnique({ where: { scheduledPaymentId_dueDate: key } }),
+  ]);
+  if (occurrence && occurrence.status !== "PARTIAL") return { error: "Este vencimiento ya fue resuelto." };
+  if (occurrence && (part === "PEN" ? occurrence.penSettled : occurrence.usdSettled)) {
+    return { error: `La parte ${label} ya está pagada.` };
+  }
+
+  const next = {
+    amount: part === "PEN" ? amount : statement?.amount ?? null,
+    amountUsd: part === "USD" ? amount : statement?.amountUsd ?? null,
+  };
+  if (next.amount === null && next.amountUsd === null) {
+    await prisma.cardStatement.deleteMany({ where: key });
   } else {
-    // Sin deuda en soles (solo en dólares) queda en 0.
-    const amount = raw ? readPositive(raw) : 0;
-    const amountUsd = rawUsd ? readPositive(rawUsd) : null;
-    if (amount === null) return { error: "La deuda debe ser mayor a 0." };
-    if (rawUsd && amountUsd === null) return { error: "La deuda en dólares debe ser mayor a 0." };
     await prisma.cardStatement.upsert({
-      where,
-      create: { scheduledPaymentId: due.payment.id, dueDate: due.dueDate, amount, amountUsd },
-      update: { amount, amountUsd },
+      where: { scheduledPaymentId_dueDate: key },
+      create: { ...key, ...next },
+      update: next,
     });
   }
 
-  // "layout" incluye la página de detalle de cada vencimiento.
   revalidatePath("/dashboard/calendario", "layout");
   revalidatePath("/dashboard/tarjetas", "layout");
   return null;

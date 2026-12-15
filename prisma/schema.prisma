@@ -295,9 +295,9 @@ model CardStatement {
   id                 String   @id @default(cuid())
   scheduledPaymentId String
   dueDate            DateTime
-  // Deuda en soles.
-  amount             Decimal  @db.Decimal(12, 2)
-  // Deuda en dólares (opcional).
+  // Deuda en soles. Null = se usa el estimado con los consumos en soles del ciclo.
+  amount             Decimal? @db.Decimal(12, 2)
+  // Deuda en dólares. Null = se usa el estimado con los consumos en dólares.
   amountUsd          Decimal? @db.Decimal(12, 2)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

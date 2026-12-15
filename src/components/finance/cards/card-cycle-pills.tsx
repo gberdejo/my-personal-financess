@@ -13,6 +13,8 @@ export type CyclePill = {
   closing: Date;
   status: OccurrenceStatusView | null;
   selected: boolean;
+  // Texto propio (p. ej. "En curso"); si no, el mes del cierre.
+  label?: string;
 };
 
 // "nov. 26": mes del cierre, que es como se nombra el ciclo.
@@ -21,7 +23,8 @@ const pillFormatter = new Intl.DateTimeFormat("es-PE", { month: "short", year: "
 const PILL =
   "flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
-// Ciclos de una tarjeta en una fila deslizable (celular), del más antiguo al más nuevo.
+// Pestañas de los ciclos de una tarjeta en una fila deslizable (por debajo de `lg:`), del
+// más antiguo al más nuevo.
 // `prevKey` / `nextKey` agregan una pastilla para ir más allá de la lista.
 export function CardCyclePills({
   pills,
@@ -43,7 +46,7 @@ export function CardCyclePills({
   }, [selectedKey]);
 
   return (
-    <nav aria-label="Ciclos de facturación" className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none]", className)}>
+    <nav aria-label="Ciclos de facturación" className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0", className)}>
       <ul className="flex w-max gap-2 pb-1">
         {prevKey && (
           <li>
@@ -67,7 +70,7 @@ export function CardCyclePills({
               )}
             >
               {pill.status && <OccurrenceStatusMark status={pill.status} className="size-3.5" />}
-              {pillFormatter.format(pill.closing)}
+              {pill.label ?? pillFormatter.format(pill.closing)}
             </Link>
           </li>
         ))}

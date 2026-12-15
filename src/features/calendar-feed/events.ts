@@ -36,14 +36,14 @@ export async function buildFeedEvents(userId: string, baseUrl: string): Promise<
       STATUS_LABELS[entry.status],
       entry.categoryName,
       entry.installment ? `Cuota ${entry.installment.number}/${entry.installment.count}` : null,
-      entry.type === "CREDIT_CARD" ? (entry.statementAmount !== null ? "Deuda ingresada" : "Monto estimado") : null,
+      entry.type === "CREDIT_CARD" ? (entry.statementAmount !== null || entry.statementAmountUsd !== null ? "Deuda ingresada" : "Monto estimado") : null,
     ]
       .filter(Boolean)
       .join(" · ");
 
     const url =
       entry.type === "CREDIT_CARD"
-        ? `${baseUrl}/dashboard/tarjetas/${entry.scheduledPaymentId}/${entry.dueDateValue}`
+        ? `${baseUrl}/dashboard/tarjetas/${entry.scheduledPaymentId}?pago=${entry.dueDateValue}`
         : `${baseUrl}/dashboard/calendario?month=${entry.dueDateValue.slice(0, 7)}`;
 
     events.push({

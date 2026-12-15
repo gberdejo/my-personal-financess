@@ -90,6 +90,24 @@ function entryOf(entries: CalendarEntry[], cycle: BillingCycle) {
   return entries.find((e) => e.dueDate.getTime() === cycle.dueDate.getTime()) ?? null;
 }
 
+// El vencimiento que toca pagar: el más antiguo vencido o pendiente y, si todo está
+// pagado, el próximo. Lo usan la lista y el ciclo que abre el detalle por defecto.
+function dueToPay(entries: CalendarEntry[], today: Date) {
+  return (
+    entries.find((e) => e.status === "OVERDUE" || e.status === "PENDING" || e.status === "PARTIAL") ??
+    entries.find((e) => e.dueDate >= today) ??
+    null
+  );
+}
+
+// Lo pagado de un vencimiento por moneda (null si no se pagó nada).
+function paidOf(entry: CalendarEntry | null) {
+  if (!entry?.parts || (entry.status !== "PAID" && entry.status !== "PARTIAL")) return null;
+  const pen = entry.parts.pen.settled ? entry.parts.pen.amount : 0;
+  const usd = entry.parts.usd.settled ? entry.parts.usd.amount : 0;
+  return pen > 0 || usd > 0 ? { pen, usd } : null;
+}
+
 // Consumos de tarjetas: gastos sin cuenta (los que tienen cuenta ya se descontaron).
 function chargesWhere(userId: string, cardIds: string[]) {
   return { userId, kind: "EXPENSE" as const, accountId: null, cardId: { in: cardIds } };
@@ -164,10 +182,7 @@ export async function getCards(): Promise<CardSummary[]> {
     .map((card): CardSummary => {
       const cycle = cycles.get(card.id) ?? null;
       const entries = entriesByCard.get(card.id) ?? [];
-      const next =
-        entries.find((e) => e.status === "OVERDUE" || e.status === "PENDING") ??
-        entries.find((e) => e.dueDate >= today) ??
-        null;
+      const next = dueToPay(entries, today);
       return {
         id: card.id,
         name: card.name,
@@ -249,21 +264,30 @@ export async function getCardDetail(
 
   const byMonth = (await loadAllPeriods([card.id]))(card.id);
   const currentIndex = billingIndexOf(rule, byMonth, today);
-  const selectedIndex =
-    cycleIndexForDue(rule, byMonth, params.payment) ?? parseCycleKey(params.cycle) ?? currentIndex;
-  const cycle = billingCycle(rule, byMonth, selectedIndex);
   const current = billingCycle(rule, byMonth, currentIndex);
   const history = Array.from({ length: HISTORY_CYCLES }, (_, i) =>
     billingCycle(rule, byMonth, currentIndex - HISTORY_CYCLES + 1 + i)
   ).reverse();
+  const requestedIndex = cycleIndexForDue(rule, byMonth, params.payment) ?? parseCycleKey(params.cycle);
+  const requested = requestedIndex !== null ? billingCycle(rule, byMonth, requestedIndex) : null;
+
+  // Vencimientos del historial (y del ciclo pedido): de ahí sale el que toca pagar, que es
+  // el ciclo que se abre si no se eligió otro. El historial llega hasta el ciclo en curso,
+  // cuyo pago es posterior a hoy, así que siempre lo incluye.
+  const dueCycles = requested ? [requested, ...history] : history;
+  const dueFrom = new Date(Math.min(...dueCycles.map((c) => c.dueDate.getTime())));
+  const dueTo = shiftDay(new Date(Math.max(...dueCycles.map((c) => c.dueDate.getTime()))), 1);
+  const entries = await getPaymentEntries(card.id, dueFrom, dueTo);
+  const focus = card.active ? dueToPay(entries, today) : null;
+  const focusIndex = focus ? cycleIndexForDue(rule, byMonth, focus.dueDateValue) : null;
+
+  const cycle = requested ?? billingCycle(rule, byMonth, focusIndex ?? currentIndex);
 
   const allCycles = [cycle, ...history];
   const from = new Date(Math.min(...allCycles.map((c) => c.start.getTime())));
   const to = new Date(Math.max(...allCycles.map((c) => c.end.getTime())));
-  const dueFrom = new Date(Math.min(...allCycles.map((c) => c.dueDate.getTime())));
-  const dueTo = shiftDay(new Date(Math.max(...allCycles.map((c) => c.dueDate.getTime()))), 1);
 
-  const [spending, charges, candidates, entries, occurrence, chargeCount] = await Promise.all([
+  const [spending, charges, candidates, occurrence, chargeCount] = await Promise.all([
     prisma.transaction.findMany({
       where: { ...chargesWhere(userId, [card.id]), date: { gte: from, lt: to } },
       select: { date: true, amount: true, currency: true, foreignAmount: true },
@@ -291,7 +315,6 @@ export async function getCardDetail(
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),
-    getPaymentEntries(card.id, dueFrom, dueTo),
     // El pago del periodo (si se registró como transacción).
     prisma.scheduledOccurrence.findUnique({
       where: { scheduledPaymentId_dueDate: { scheduledPaymentId: card.id, dueDate: cycle.dueDate } },
@@ -331,6 +354,8 @@ export async function getCardDetail(
       isCurrent: cycle.index === currentIndex,
       // Todavía no empezó (se navegó hacia adelante).
       isFuture: cycle.index > currentIndex,
+      // Es el ciclo del vencimiento que toca pagar.
+      isFocus: focusIndex !== null && cycle.index === focusIndex,
       spent: sumInCycle(spending, cycle),
       entry: entryOf(entries, cycle),
       payment: payment
@@ -342,6 +367,21 @@ export async function getCardDetail(
           }
         : null,
     },
+    // Zona "Pagar ahora": el vencimiento que toca pagar y su ciclo, sin importar cuál se
+    // está mirando (null si la tarjeta está desactivada o no tiene vencimientos).
+    focus:
+      focus && focusIndex !== null
+        ? (() => {
+            const focusCycle = billingCycle(rule, byMonth, focusIndex);
+            return {
+              key: billingMonthKey(focusIndex),
+              entry: focus,
+              start: focusCycle.start,
+              closing: focusCycle.closing,
+              dueDate: focusCycle.dueDate,
+            };
+          })()
+        : null,
     history: history.map((c) => ({
       key: billingMonthKey(c.index),
       start: c.start,
@@ -349,7 +389,11 @@ export async function getCardDetail(
       dueDate: c.dueDate,
       spent: sumInCycle(spending, c),
       status: entryOf(entries, c)?.status ?? null,
+      // Lo que se pagó en ese vencimiento, por moneda (null si no se pagó).
+      paid: paidOf(entryOf(entries, c)),
       selected: c.index === cycle.index,
+      isCurrent: c.index === currentIndex,
+      isFocus: c.index === focusIndex,
     })),
     charges: charges.map(
       (t): CardCharge => ({

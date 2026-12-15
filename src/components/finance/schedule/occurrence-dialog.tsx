@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowRight, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, TriangleAlert, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +29,7 @@ import {
   undoOccurrence,
 } from "@/features/schedule/actions";
 import { payCardPart, undoCardPart } from "@/features/cards/payments";
+import { saveCardStatementPart } from "@/features/cards/actions";
 import type { CalendarEntry, OccurrenceStatusView, PartView } from "@/features/schedule/queries";
 import { parseDateOnly, shiftDay, todayInLima, toUTCDateInputValue } from "@/lib/date";
 import { toSoles } from "@/lib/currency";
@@ -70,16 +71,20 @@ function OccurrenceContent({ mobile, children }: { mobile: boolean; children: Re
   return <DialogContent className="max-h-[90dvh] overflow-y-auto">{children}</DialogContent>;
 }
 
-// Detalle de una cuota del calendario. `children` es el disparador.
-export function OccurrenceDialog({
-  entry,
-  accounts,
-  children,
-}: {
+type OccurrenceDialogProps = {
   entry: CalendarEntry;
   accounts: AccountOption[];
   children: React.ReactNode;
-}) {
+};
+
+// Detalle de una cuota del calendario. `children` es el disparador. Se monta de nuevo si
+// cambia el vencimiento (p. ej. "Pagar ahora" pasa al siguiente después de pagar): así el
+// modal abierto se cierra en vez de quedar mostrando otro vencimiento.
+export function OccurrenceDialog(props: OccurrenceDialogProps) {
+  return <OccurrenceDialogBody key={props.entry.key} {...props} />;
+}
+
+function OccurrenceDialogBody({ entry, accounts, children }: OccurrenceDialogProps) {
   const [open, setOpen] = useState(false);
   const today = toUTCDateInputValue(todayInLima());
   const [accountId, setAccountId] = useState(entry.accountId ?? "");
@@ -138,8 +143,8 @@ export function OccurrenceDialog({
   const resolved = isCard ? entry.status === "SKIPPED" : entry.status === "PAID" || entry.status === "SKIPPED";
   const parts = entry.parts;
   const anySettled = !!parts && (parts.pen.settled || parts.usd.settled);
-  // Tarjeta: solo un formulario de pago abierto a la vez (soles o dólares).
-  const [openPart, setOpenPart] = useState<"PEN" | "USD" | null>(null);
+  // Tarjeta: un solo formulario abierto a la vez: pagar o corregir la deuda de una moneda.
+  const [openPart, setOpenPart] = useState<{ part: "PEN" | "USD"; mode: PartMode } | null>(null);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -239,18 +244,9 @@ export function OccurrenceDialog({
               <CycleChangeNotice change={entry.cycleChange} pending={otherPending} onAcknowledge={acknowledge} />
             )}
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                  {entry.status === "PAID" ? "Lo que pagaste" : "Lo que debes"}
-                </p>
-                <Link
-                  href={`/dashboard/tarjetas/${entry.scheduledPaymentId}/${entry.dueDateValue}`}
-                  className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                >
-                  Estado de cuenta
-                  <ArrowRight className="size-3" />
-                </Link>
-              </div>
+              <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                {entry.status === "PAID" ? "Lo que pagaste" : "Lo que debes"}
+              </p>
               <div className="divide-y rounded-xl border">
                 {(["PEN", "USD"] as const).map((part) => (
                   <CardPartRow
@@ -259,8 +255,14 @@ export function OccurrenceDialog({
                     part={part}
                     view={part === "PEN" ? parts.pen : parts.usd}
                     accounts={accounts}
-                    expanded={openPart === part}
-                    onExpandedChange={(next) => setOpenPart(next ? part : null)}
+                    mode={openPart?.part === part ? openPart.mode : null}
+                    onModeChange={(mode) => setOpenPart(mode ? { part, mode } : null)}
+                    onPaid={() => {
+                      // Si la otra moneda ya no debe nada, no queda nada por hacer acá.
+                      const other = part === "PEN" ? parts.usd : parts.pen;
+                      if (other.settled || other.pending < 0.005) setOpen(false);
+                      else setOpenPart(null);
+                    }}
                   />
                 ))}
               </div>
@@ -356,37 +358,60 @@ export function OccurrenceDialog({
 // Una moneda (soles o dólares) del vencimiento de una tarjeta, como una línea de un estado
 // de cuenta: marca de estado, monto y una sola acción. Se paga, se marca o se deshace sin
 // tocar la otra; el formulario se abre debajo de la fila.
+// Qué hay abierto debajo de la fila de una moneda: el pago o el editor de la deuda.
+type PartMode = "pay" | "debt";
+
 function CardPartRow({
   entry,
   part,
   view,
   accounts,
-  expanded,
-  onExpandedChange,
+  mode,
+  onModeChange,
+  onPaid,
 }: {
   entry: CalendarEntry;
   part: "PEN" | "USD";
   view: PartView;
   accounts: AccountOption[];
-  expanded: boolean;
-  onExpandedChange: (expanded: boolean) => void;
+  mode: PartMode | null;
+  onModeChange: (mode: PartMode | null) => void;
+  // Se pagó o marcó esta moneda.
+  onPaid: () => void;
 }) {
   const isUsd = part === "USD";
   const money = isUsd ? formatUsd : formatCurrency;
   const title = isUsd ? "Dólares" : "Soles";
   const noDebt = view.settled ? view.amount <= 0 : view.pending <= 0;
   const [undoing, startTransition] = useTransition();
+  const [clearing, startClearing] = useTransition();
+  const [clearError, setClearError] = useState<string | null>(null);
 
   function undo() {
     startTransition(async () => {
       await undoCardPart(entry.scheduledPaymentId, entry.dueDateValue, part);
-      onExpandedChange(false);
+      onModeChange(null);
+    });
+  }
+
+  // Deshace la deuda ingresada: la moneda vuelve al estimado (0 si no tiene consumos).
+  function clearDebt() {
+    setClearError(null);
+    startClearing(async () => {
+      const result = await saveCardStatementPart(entry.scheduledPaymentId, entry.dueDateValue, part, null, new FormData());
+      if (result?.error) setClearError(result.error);
+      else onModeChange(null);
     });
   }
 
   // La marca reutiliza la del calendario: pagada, pendiente o vencida.
   const mark: OccurrenceStatusView = view.settled ? "PAID" : entry.status === "OVERDUE" ? "OVERDUE" : "PENDING";
   const fromStatement = isUsd ? entry.statementAmountUsd !== null : entry.statementAmount !== null;
+  const estimate = isUsd ? entry.estimatedUsd : entry.estimated;
+  // La deuda se corrige mientras la moneda no esté resuelta.
+  const editable = !view.settled;
+  // Deshacer la deuda ingresada: vuelve al estimado o, sin consumos, a 0.
+  const clearLabel = estimate > 0 ? "Volver al estimado" : "Quitar";
 
   let detail: string;
   // Dólares pagados: el TC y lo que salió en soles, en su propia línea.
@@ -395,7 +420,7 @@ function CardPartRow({
       ? `TC ${formatRate(entry.exchangeRate)} = ${formatCurrency(toSoles(view.amount, entry.exchangeRate))}`
       : null;
   if (noDebt) {
-    detail = "Sin consumos en esta moneda";
+    detail = view.settled ? "Sin deuda en esta moneda" : "Sin consumos en esta moneda";
   } else if (view.settled) {
     if (view.markOnly) detail = "Marcado como pagado";
     else {
@@ -418,17 +443,50 @@ function CardPartRow({
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-sm font-medium">{title}</p>
-            <p
-              className={cn(
-                "text-base font-semibold",
-                noDebt ? "text-muted-foreground tabular-nums" : occurrenceAmountClass(mark)
-              )}
-            >
-              {money(view.settled ? view.amount : view.pending)}
-            </p>
+            {editable && !noDebt ? (
+              <button
+                type="button"
+                onClick={() => onModeChange(mode === "debt" ? null : "debt")}
+                aria-expanded={mode === "debt"}
+                title={`Corregir lo que debés en ${title.toLowerCase()}`}
+                className={cn(
+                  "-mx-1.5 flex items-center gap-1.5 rounded-md px-1.5 text-base font-semibold transition-colors hover:bg-muted",
+                  occurrenceAmountClass(mark)
+                )}
+              >
+                {money(view.pending)}
+                <Pencil className="size-3 text-muted-foreground" />
+                <span className="sr-only">Corregir lo que debés en {title.toLowerCase()}</span>
+              </button>
+            ) : (
+              <p
+                className={cn(
+                  "text-base font-semibold",
+                  noDebt ? "text-muted-foreground tabular-nums" : occurrenceAmountClass(mark)
+                )}
+              >
+                {money(view.settled ? view.amount : view.pending)}
+              </p>
+            )}
           </div>
-          <p className="text-xs text-muted-foreground tabular-nums">{detail}</p>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {detail}
+            {editable && fromStatement && mode !== "debt" && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  onClick={clearDebt}
+                  disabled={clearing}
+                  className="font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  {clearing ? "Deshaciendo…" : clearLabel}
+                </button>
+              </>
+            )}
+          </p>
           {conversion && <p className="text-xs text-muted-foreground tabular-nums">{conversion}</p>}
+          {clearError && <p className="text-xs text-destructive">{clearError}</p>}
         </div>
         {view.settled && !noDebt ? (
           <Button
@@ -443,21 +501,111 @@ function CardPartRow({
             <Undo2 className="size-4" />
             <span className="sr-only">Deshacer el pago en {title.toLowerCase()}</span>
           </Button>
+        ) : editable && noDebt ? (
+          mode !== "debt" && (
+            <Button type="button" size="sm" variant="outline" onClick={() => onModeChange("debt")}>
+              <Plus />
+              Agregar deuda
+            </Button>
+          )
         ) : (
-          !view.settled &&
-          !noDebt &&
-          !expanded && (
-            <Button type="button" size="sm" onClick={() => onExpandedChange(true)}>
+          editable &&
+          mode !== "pay" && (
+            <Button type="button" size="sm" onClick={() => onModeChange("pay")}>
               Pagar
             </Button>
           )
         )}
       </div>
 
-      {!view.settled && expanded && (
-        <CardPartForm entry={entry} part={part} pending={view.pending} accounts={accounts} onCancel={() => onExpandedChange(false)} />
+      {editable && mode === "debt" && (
+        <CardDebtForm
+          entry={entry}
+          part={part}
+          current={view.pending}
+          estimate={estimate}
+          fromStatement={fromStatement}
+          onDone={() => onModeChange(null)}
+        />
+      )}
+      {editable && !noDebt && mode === "pay" && (
+        <CardPartForm
+          entry={entry}
+          part={part}
+          pending={view.pending}
+          accounts={accounts}
+          onCancel={() => onModeChange(null)}
+          onPaid={onPaid}
+        />
       )}
     </section>
+  );
+}
+
+// Corrige lo que se debe en una moneda (deuda del estado de cuenta), abierto debajo de su
+// fila. "Volver al estimado" (o "Quitar deuda" sin consumos) la borra y la moneda vuelve
+// a la suma de sus consumos, que puede ser 0.
+function CardDebtForm({
+  entry,
+  part,
+  current,
+  estimate,
+  fromStatement,
+  onDone,
+}: {
+  entry: CalendarEntry;
+  part: "PEN" | "USD";
+  current: number;
+  estimate: number;
+  fromStatement: boolean;
+  onDone: () => void;
+}) {
+  const isUsd = part === "USD";
+  const money = isUsd ? formatUsd : formatCurrency;
+  const [amount, setAmount] = useState(current > 0 ? current.toFixed(2) : "");
+  const [state, formAction, pending] = useActionState(
+    saveCardStatementPart.bind(null, entry.scheduledPaymentId, entry.dueDateValue, part),
+    null
+  );
+  const [, startTransition] = useTransition();
+  const wasPending = useRef(false);
+
+  useEffect(() => {
+    if (wasPending.current && !pending && !state?.error) onDone();
+    wasPending.current = pending;
+  }, [pending, state, onDone]);
+
+  // Sin monto: la moneda vuelve al estimado de consumos.
+  function resetToEstimate() {
+    startTransition(() => formAction(new FormData()));
+  }
+
+  return (
+    <form action={formAction} className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3">
+      <div className="flex flex-col gap-1">
+        <p className="text-xs font-medium">Lo que dice tu estado de cuenta</p>
+        <AmountInput id={`debt-${entry.key}-${part}`} prefix={isUsd ? "US$" : "S/"} value={amount} onChange={setAmount} />
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {estimate > 0 ? `Tus consumos suman ${money(estimate)}.` : "No hay consumos registrados en esta moneda."}
+        </p>
+      </div>
+
+      {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {fromStatement && (
+          <Button type="button" variant="link" size="sm" onClick={resetToEstimate} disabled={pending} className="mr-auto px-0">
+            {estimate > 0 ? `Volver al estimado (${money(estimate)})` : "Quitar deuda"}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" size="sm" onClick={onDone} disabled={pending}>
+          Cancelar
+        </Button>
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? "Guardando…" : "Guardar"}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -468,12 +616,14 @@ function CardPartForm({
   pending: amountDue,
   accounts,
   onCancel,
+  onPaid,
 }: {
   entry: CalendarEntry;
   part: "PEN" | "USD";
   pending: number;
   accounts: AccountOption[];
   onCancel: () => void;
+  onPaid: () => void;
 }) {
   const isUsd = part === "USD";
   const prefix = isUsd ? "US$" : "S/";
@@ -491,6 +641,13 @@ function CardPartForm({
     payCardPart.bind(null, entry.scheduledPaymentId, entry.dueDateValue, part),
     null
   );
+  const wasPending = useRef(false);
+
+  // Pagada esta moneda: el modal decide si se cierra o sigue con la otra.
+  useEffect(() => {
+    if (wasPending.current && !pending && !state?.error) onPaid();
+    wasPending.current = pending;
+  }, [pending, state, onPaid]);
 
   const usd = Number(amount);
   const rateValue = Number(rate);

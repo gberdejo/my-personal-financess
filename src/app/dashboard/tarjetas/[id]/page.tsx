@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarRange, ChevronLeft, ChevronRight, Info } from "lucide-react";
+import { ArrowLeft, CalendarRange, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardFormDialog } from "@/components/finance/cards/card-form-dialog";
@@ -20,7 +20,7 @@ import { deleteCard } from "@/features/cards/actions";
 import { getCardDetail } from "@/features/cards/queries";
 import { getCategories, getFrequentCategoryIds, getReasonSuggestions } from "@/features/categories/queries";
 import { monthLabel, toUTCDateInputValue } from "@/lib/date";
-import { formatCurrency, formatDayMonth, formatTransactionDate, formatUsd } from "@/lib/format";
+import { formatCurrency, formatDayMonth, formatMixed, formatTransactionDate, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // "Noviembre de 2026" del mes del cierre.
@@ -48,7 +48,8 @@ export default async function TarjetaPage({
     getReasonSuggestions(),
   ]);
 
-  const { card, cycle, history, charges, candidates, legacyCount } = detail;
+  const { card, cycle, history, charges, candidates, legacyCount, focus } = detail;
+  // Ciclo elegido en el Historial (por defecto, el que toca pagar).
   const entry = cycle.entry;
   const paid = entry?.status === "PAID";
   // Un consumo está pagado si el vencimiento está pagado o su moneda ya se resolvió.
@@ -57,21 +58,32 @@ export default async function TarjetaPage({
   // Con el ciclo pagado en parte, soles y dólares pueden tener distinto estado: va por consumo.
   const partial = entry?.status === "PARTIAL";
   // En el celular, la barra fija es el único botón de pago mientras falte pagar.
-  const payBar = !!entry && needsPayment(entry.status);
+  const payBar = !!focus && needsPayment(focus.entry.status);
 
-  // Pastillas del celular, del ciclo más antiguo al más nuevo. Si se eligió un ciclo fuera
+  // Pestañas del celular, del ciclo más antiguo al más nuevo. Si se eligió un ciclo fuera
   // del historial (uno futuro o más viejo), se suma en su lugar.
   const pills: CyclePill[] = [...history].reverse().map((c) => ({
     key: c.key,
     closing: c.closing,
     status: c.status,
     selected: c.selected,
+    label: c.isCurrent ? "En curso" : undefined,
   }));
   if (!pills.some((p) => p.selected)) {
     pills.push({ key: cycle.key, closing: cycle.closing, status: entry?.status ?? null, selected: true });
     pills.sort((a, b) => a.key.localeCompare(b.key));
   }
-  const selectedAt = pills.findIndex((p) => p.selected);
+
+  // Acción del ciclo elegido: el de "Pagar ahora" se paga arriba.
+  const cycleAction = !entry
+    ? null
+    : paid
+      ? "Ver pago"
+      : entry.status === "SKIPPED"
+        ? "Omitido"
+        : needsPayment(entry.status) && !cycle.isFocus
+          ? "Pagar este ciclo"
+          : null;
 
   return (
     <div className={cn("flex flex-col gap-4", payBar && "pb-24 md:pb-0")}>
@@ -116,128 +128,130 @@ export default async function TarjetaPage({
         </div>
       </div>
 
-      <CardCyclePills
-        className="md:hidden"
-        pills={pills}
-        prevKey={selectedAt === 0 ? cycle.prevKey : null}
-        nextKey={selectedAt === pills.length - 1 ? cycle.nextKey : null}
-      />
-
+      {/* Pagar ahora: siempre el vencimiento que toca pagar, mire el ciclo que mire. */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <div className="min-w-0">
-            <CardDescription>
-              {cycle.isCurrent ? "Ciclo actual" : cycle.isFuture ? "Ciclo siguiente" : "Ciclo anterior"}
-              {!cycle.fromSchedule && " · según la regla"}
-            </CardDescription>
-            <CardTitle className="truncate">Cierre de {cycleTitle(cycle.closing).toLowerCase()}</CardTitle>
-          </div>
-          <div className="hidden shrink-0 items-center gap-2 md:flex">
-            <Button asChild variant="outline" size="icon">
-              <Link href={`?ciclo=${cycle.prevKey}`}>
-                <ChevronLeft className="size-4" />
-                <span className="sr-only">Ciclo anterior</span>
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="icon">
-              <Link href={`?ciclo=${cycle.nextKey}`}>
-                <ChevronRight className="size-4" />
-                <span className="sr-only">Ciclo siguiente</span>
-              </Link>
-            </Button>
-          </div>
-        </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {entry ? (
+          {focus ? (
             <>
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <CardDueSummary entry={entry} />
-                <div className="flex flex-wrap items-center gap-2">
-                  <OccurrenceDialog entry={entry} accounts={accounts}>
-                    <Button
-                      variant={paid ? "outline" : "default"}
-                      className={cn("h-10 px-4", payBar && "max-md:hidden")}
-                    >
-                      {paid
-                        ? "Ver pago"
-                        : entry.status === "SKIPPED"
-                          ? "Omitida"
-                          : entry.status === "PARTIAL"
-                            ? "Pagar lo que falta"
-                            : "Pagar tarjeta"}
+                <CardDueSummary entry={focus.entry} />
+                {/* En el celular, mientras falte pagar, el botón está en la barra fija. */}
+                <div className={cn("flex items-center", payBar && "max-md:hidden")}>
+                  <OccurrenceDialog entry={focus.entry} accounts={accounts}>
+                    <Button variant={payBar ? "default" : "outline"} className="h-10 px-4">
+                      {focus.entry.status === "PARTIAL"
+                        ? "Pagar lo que falta"
+                        : payBar
+                          ? "Pagar tarjeta"
+                          : focus.entry.status === "SKIPPED"
+                            ? "Omitido"
+                            : "Ver pago"}
                     </Button>
                   </OccurrenceDialog>
-                  <Button asChild variant="ghost" className="h-10">
-                    <Link href={`/dashboard/tarjetas/${card.id}/${entry.dueDateValue}`}>
-                      Deuda del estado de cuenta
-                      <ArrowRight />
-                    </Link>
-                  </Button>
                 </div>
               </div>
               <CardCycleLine
-                start={cycle.start}
-                closing={cycle.closing}
-                dueDate={cycle.dueDate}
-                overdue={entry.status === "OVERDUE"}
+                start={focus.start}
+                closing={focus.closing}
+                dueDate={focus.dueDate}
+                overdue={focus.entry.status === "OVERDUE"}
               />
             </>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Este ciclo es anterior a cuando agregaste la tarjeta: su pago del {formatTransactionDate(cycle.dueDate)} no
-              está en el calendario.
-            </p>
-          )}
-
-          <p className="text-xs text-muted-foreground">
-            Consumos del {formatDayMonth(cycle.start)} al {formatDayMonth(cycle.closing)}
-          </p>
-          <CardCycleBreakdown spent={cycle.spent} charges={charges} entry={entry} />
-
-          {legacyCount > 0 && (
-            <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
-              <Info className="mt-px size-3.5 shrink-0" />
-              {legacyCount === 1
-                ? "Hay 1 gasto con tarjeta de crédito en este ciclo que se descontó de una cuenta."
-                : `Hay ${legacyCount} gastos con tarjeta de crédito en este ciclo que se descontaron de una cuenta.`}{" "}
-              Si son de esta tarjeta, pasalos con “Pasar gastos a la tarjeta”: dejan de restar de su cuenta y se
-              pagan con el periodo.
+              {card.active
+                ? "No hay vencimientos para pagar."
+                : "La tarjeta está desactivada: no sale en el calendario ni tiene pagos pendientes."}
             </p>
           )}
         </CardContent>
       </Card>
 
+      {/* Historial: se elige un ciclo y se ve su resumen, sus consumos y su pago. */}
+      <CardCyclePills className="lg:hidden" pills={pills} prevKey={pills[0]?.selected ? cycle.prevKey : null} nextKey={null} />
+
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="pb-0 lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div className="min-w-0">
-              <CardTitle className="flex flex-wrap items-center gap-2">
-                Consumos del ciclo
-                {charges.length > 0 && !partial && <ChargeStatusChip status={chargePaid("PEN") ? "PAID" : "PENDING"} />}
+              <CardTitle className="flex items-center gap-2">
+                {entry && <OccurrenceStatusMark status={entry.status} className="size-4" />}
+                <span className="truncate">{cycleTitle(cycle.closing)}</span>
               </CardTitle>
-              <CardDescription>No salen de ninguna cuenta hasta que pagás el periodo.</CardDescription>
+              <CardDescription>
+                {cycle.isCurrent
+                  ? `En curso · cierra el ${formatDayMonth(cycle.closing)}`
+                  : cycle.isFuture
+                    ? `Ciclo siguiente · cierra el ${formatDayMonth(cycle.closing)}`
+                    : `Cerró el ${formatDayMonth(cycle.closing)}`}
+                {" · pago el "}
+                {formatDayMonth(cycle.dueDate)}
+                {cycle.isFocus && " · el que toca pagar"}
+                {!cycle.fromSchedule && " · según la regla"}
+              </CardDescription>
             </div>
-            <LinkCardTransactionsDialog cardId={card.id} cardName={card.name} candidates={candidates} />
-          </CardHeader>
-          <CardContent className="px-0">
-            {charges.length === 0 ? (
-              <p className="border-t px-4 py-4 text-sm text-muted-foreground">
-                No hay consumos con esta tarjeta en este ciclo.
-              </p>
-            ) : (
-              <CardChargesList
-                charges={charges}
-                rowStatus={partial ? (t) => (chargePaid(t.currency) ? "PAID" : "PENDING") : null}
-                context={{ accounts, categories, frequentCategoryIds, reasonSuggestions }}
-              />
+            {entry && cycleAction && (
+              <OccurrenceDialog entry={entry} accounts={accounts}>
+                <Button size="sm" variant={cycleAction === "Pagar este ciclo" ? "default" : "outline"} className="shrink-0">
+                  {cycleAction}
+                </Button>
+              </OccurrenceDialog>
             )}
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4 px-0">
+            <div className="flex flex-col gap-4 px-(--card-spacing)">
+              {!entry && (
+                <p className="text-sm text-muted-foreground">
+                  Este ciclo es anterior a cuando agregaste la tarjeta: su pago del {formatTransactionDate(cycle.dueDate)} no
+                  está en el calendario.
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Consumos del {formatDayMonth(cycle.start)} al {formatDayMonth(cycle.closing)}
+              </p>
+              <CardCycleBreakdown spent={cycle.spent} charges={charges} entry={entry} />
+
+              {legacyCount > 0 && (
+                <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
+                  <Info className="mt-px size-3.5 shrink-0" />
+                  {legacyCount === 1
+                    ? "Hay 1 gasto con tarjeta de crédito en este ciclo que se descontó de una cuenta."
+                    : `Hay ${legacyCount} gastos con tarjeta de crédito en este ciclo que se descontaron de una cuenta.`}{" "}
+                  Si son de esta tarjeta, pasalos con “Pasar gastos a la tarjeta”: dejan de restar de su cuenta y se
+                  pagan con el periodo.
+                </p>
+              )}
+            </div>
+
+            <section className="flex flex-col">
+              <div className="flex items-center justify-between gap-2 border-t px-(--card-spacing) py-3">
+                <h2 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  Consumos
+                  {charges.length > 0 && !partial && (
+                    <ChargeStatusChip status={chargePaid("PEN") ? "PAID" : "PENDING"} />
+                  )}
+                </h2>
+                <LinkCardTransactionsDialog cardId={card.id} cardName={card.name} candidates={candidates} />
+              </div>
+              {charges.length === 0 ? (
+                <p className="border-t px-(--card-spacing) py-4 text-sm text-muted-foreground">
+                  No hay consumos con esta tarjeta en este ciclo.
+                </p>
+              ) : (
+                <CardChargesList
+                  charges={charges}
+                  rowStatus={partial ? (t) => (chargePaid(t.currency) ? "PAID" : "PENDING") : null}
+                  context={{ accounts, categories, frequentCategoryIds, reasonSuggestions }}
+                />
+              )}
+            </section>
           </CardContent>
         </Card>
 
-        <Card className="hidden pb-0 md:flex">
+        <Card className="hidden self-start pb-0 lg:flex">
           <CardHeader>
-            <CardTitle>Periodos</CardTitle>
-            <CardDescription>Consumos de los últimos ciclos.</CardDescription>
+            <CardTitle>Historial</CardTitle>
+            <CardDescription>Lo consumido y lo pagado en cada ciclo.</CardDescription>
           </CardHeader>
           <CardContent className="px-0">
             <ul>
@@ -245,8 +259,9 @@ export default async function TarjetaPage({
                 <li key={c.key} className="border-t">
                   <Link
                     href={`?ciclo=${c.key}`}
+                    aria-current={c.selected ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 px-4 py-2.5 hover:bg-muted/60",
+                      "flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/60",
                       c.selected && "bg-muted/60"
                     )}
                   >
@@ -256,9 +271,21 @@ export default async function TarjetaPage({
                       <span aria-hidden className="size-5 shrink-0" />
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{cycleTitle(c.closing)}</p>
+                      <p className="truncate text-sm font-medium">
+                        {c.isCurrent ? "En curso" : cycleTitle(c.closing)}
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {formatDayMonth(c.start)} – {formatDayMonth(c.closing)} · paga {formatDayMonth(c.dueDate)}
+                        {c.paid
+                          ? `Pagaste ${formatMixed(c.paid.pen, c.paid.usd)}${c.status === "PARTIAL" ? " (en parte)" : ""}`
+                          : c.status === "OVERDUE"
+                            ? `Vencido el ${formatDayMonth(c.dueDate)}`
+                            : c.status === "SKIPPED"
+                              ? "Omitido"
+                              : c.isCurrent
+                                ? `Cierra el ${formatDayMonth(c.closing)}`
+                                : c.isFocus
+                                  ? `Por pagar · vence el ${formatDayMonth(c.dueDate)}`
+                                  : `${formatDayMonth(c.start)} – ${formatDayMonth(c.closing)} · paga ${formatDayMonth(c.dueDate)}`}
                       </p>
                     </div>
                     {/* Soles y dólares en líneas separadas: juntos no dejan lugar al nombre del ciclo. */}
@@ -274,7 +301,7 @@ export default async function TarjetaPage({
         </Card>
       </div>
 
-      {entry && <CardPayBar entry={entry} accounts={accounts} />}
+      {focus && <CardPayBar entry={focus.entry} accounts={accounts} />}
     </div>
   );
 }

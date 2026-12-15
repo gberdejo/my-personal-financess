@@ -72,8 +72,8 @@ export default async function CronogramaTarjetaPage({
             ? {
                 status: row.entry.status,
                 amount: row.entry.amount,
-                hasStatement: row.entry.statementAmount !== null,
-                href: `/dashboard/tarjetas/${schedule.payment.id}/${row.entry.dueDateValue}`,
+                hasStatement: row.entry.statementAmount !== null || row.entry.statementAmountUsd !== null,
+                href: `/dashboard/tarjetas/${schedule.payment.id}?pago=${row.entry.dueDateValue}`,
               }
             : null,
         }))}

@@ -210,7 +210,7 @@ async function buildEntries(userId: string, payments: LoadedPayment[], start: Da
       const key = entryKey(payment.id, dueDate);
       const occurrence = storedByKey.get(key);
       const statement = statementByKey.get(key);
-      const statementAmount = statement ? Number(statement.amount) : null;
+      const statementAmount = statement?.amount != null ? Number(statement.amount) : null;
       const statementAmountUsd = statement?.amountUsd != null ? Number(statement.amountUsd) : null;
       const loanInstallment = installmentByKey.get(key) ?? null;
       const inCycle = cycle ? cardExpenses.filter((t) => t.date >= cycle.start && t.date < cycle.end) : [];
