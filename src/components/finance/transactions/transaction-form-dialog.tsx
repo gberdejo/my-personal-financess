@@ -30,9 +30,31 @@ import type { ReasonSuggestion } from "@/features/categories/queries";
 import { todayInLima, toUTCDateInputValue } from "@/lib/date";
 import type { MovementKind } from "@/lib/labels";
 import type { PaymentMethod } from "@/generated/prisma/client";
+import { FlagChip } from "@/components/finance/flags/flag-chip";
+import type { FlagView } from "@/lib/flags";
 
 type CategoryOption = { id: string; name: string };
 type AccountOption = { id: string; name: string };
+
+// Lo que se copia al duplicar un movimiento: todos sus valores (la hora es la de guardar).
+export type TransactionCopy = {
+  kind: MovementKind;
+  // En soles; en un consumo en dólares se usa `foreignAmount` (US$).
+  amount: number;
+  currency: ChargeCurrency;
+  foreignAmount: number | null;
+  categoryId: string;
+  reason: string | null;
+  paymentMethod: PaymentMethod | null;
+  cardId: string | null;
+  accountId: string | null;
+  // "YYYY-MM-DD".
+  date: string;
+  description: string | null;
+  receiptUrls: string[];
+  // Marcas que tiene: la copia las lleva también.
+  flags: FlagView[];
+};
 
 export function TransactionFormDialog({
   accounts,
@@ -45,6 +67,7 @@ export function TransactionFormDialog({
   defaultAccountId = null,
   defaultKind = null,
   trigger,
+  copyFrom = null,
 }: {
   accounts: AccountOption[];
   incomeCategories: CategoryOption[];
@@ -61,22 +84,35 @@ export function TransactionFormDialog({
   defaultKind?: MovementKind | null;
   // Disparador propio (p. ej. "+ Consumo" en el detalle de una tarjeta); si no, "Agregar movimiento".
   trigger?: React.ReactNode;
+  // Duplicar: el formulario arranca con una copia de este movimiento (ver `TransactionCopy`).
+  copyFrom?: TransactionCopy | null;
 }) {
   const [open, setOpen] = useState(false);
-  const initialKind: MovementKind = defaultKind ?? "EXPENSE";
+  // Valores con los que arranca (y vuelve) el formulario: la copia o los filtros de la página.
+  const initialKind: MovementKind = copyFrom?.kind ?? defaultKind ?? "EXPENSE";
+  const initialMethod = copyFrom ? copyFrom.paymentMethod : defaultPaymentMethod;
+  const initialCardId = copyFrom ? copyFrom.cardId : defaultCardId;
+  const initialAccountId = copyFrom ? copyFrom.accountId : defaultAccountId;
+  const initialCurrency: ChargeCurrency = copyFrom?.currency ?? "PEN";
+  const initialAmount = !copyFrom
+    ? ""
+    : (copyFrom.currency === "USD" && copyFrom.foreignAmount !== null
+        ? copyFrom.foreignAmount
+        : copyFrom.amount
+      ).toFixed(2);
   const [kind, setKind] = useState<MovementKind>(initialKind);
   const [categories, setCategories] = useState({ INCOME: incomeCategories, EXPENSE: expenseCategories });
-  const [categoryId, setCategoryId] = useState("");
-  // Motivo a completar al elegir la categoría por uno de sus motivos.
+  const [categoryId, setCategoryId] = useState(copyFrom?.categoryId ?? "");
+  // Motivo a completar al elegir la categoría por uno de sus motivos (o el de la copia).
   // `key` remonta el campo para que tome el valor nuevo.
-  const [reasonPrefill, setReasonPrefill] = useState({ key: 0, value: "" });
+  const [reasonPrefill, setReasonPrefill] = useState({ key: 0, value: copyFrom?.reason ?? "" });
   // Con tarjeta de crédito el gasto es un consumo: no pide cuenta.
-  const [method, setMethod] = useState<PaymentMethod | null>(defaultPaymentMethod);
+  const [method, setMethod] = useState<PaymentMethod | null>(initialMethod);
   // Remonta el método de pago al limpiar el formulario.
   const [methodKey, setMethodKey] = useState(0);
   // Un consumo con tarjeta puede ser en dólares; el monto se controla para estimar los soles.
-  const [currency, setCurrency] = useState<ChargeCurrency>("PEN");
-  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState<ChargeCurrency>(initialCurrency);
+  const [amount, setAmount] = useState(initialAmount);
 
   const [state, formAction, pending] = useActionState(createTransaction, null);
   const {
@@ -89,6 +125,19 @@ export function TransactionFormDialog({
     setCategoryId(created.id);
   });
 
+  // Vuelve a la copia completa (cada vez que se abre "Duplicar" y después de guardar).
+  function resetToCopy() {
+    if (!copyFrom) return;
+    setKind(copyFrom.kind);
+    setMethod(copyFrom.paymentMethod);
+    setMethodKey((key) => key + 1);
+    setCurrency(initialCurrency);
+    setAmount(initialAmount);
+    setCategoryId(copyFrom.categoryId);
+    setReasonPrefill((prev) => ({ key: prev.key + 1, value: copyFrom.reason ?? "" }));
+    setCategoryError(null);
+  }
+
   const formRef = useRef<HTMLFormElement>(null);
   const wasPending = useRef(false);
 
@@ -96,6 +145,10 @@ export function TransactionFormDialog({
     if (wasPending.current && !pending && !state?.error) {
       setOpen(false);
       formRef.current?.reset();
+      if (copyFrom) {
+        resetToCopy();
+        return;
+      }
       setKind(initialKind);
       setMethod(defaultPaymentMethod);
       setMethodKey((key) => key + 1);
@@ -105,12 +158,17 @@ export function TransactionFormDialog({
       setCategoryError(null);
     }
     wasPending.current = pending;
-  }, [pending, state, setCategoryError, defaultPaymentMethod, initialKind]);
+    // `resetToCopy` cambia en cada render, pero el efecto solo actúa al terminar de guardar.
+  }, [pending, state, setCategoryError, defaultPaymentMethod, initialKind, copyFrom, resetToCopy]);
 
   // El contenido del modal se desmonta al cerrarse: al abrirlo, el tipo y el método vuelven a
   // los del filtro para que coincidan con lo que muestran los selectores.
   function handleOpenChange(next: boolean) {
     setOpen(next);
+    if (next && copyFrom) {
+      resetToCopy();
+      return;
+    }
     if (next) {
       if (kind !== initialKind) {
         setKind(initialKind);
@@ -143,8 +201,10 @@ export function TransactionFormDialog({
           </Button>
         )
       }
-      title="Nuevo movimiento"
-      description="Registrá un ingreso o un gasto."
+      title={copyFrom ? "Duplicar movimiento" : "Nuevo movimiento"}
+      description={
+        copyFrom ? "Una copia con todos sus valores: cambiá lo que haga falta antes de guardar." : "Registrá un ingreso o un gasto."
+      }
       action={formAction}
       formRef={formRef}
       footer={
@@ -161,8 +221,8 @@ export function TransactionFormDialog({
           value={kind}
           onValueChange={(value) => {
             setKind(value as MovementKind);
-            // Al volver a Gasto el selector se monta de nuevo con el método del filtro.
-            setMethod(defaultPaymentMethod);
+            // Al volver a Gasto el selector se monta de nuevo con el método del filtro (o el de la copia).
+            setMethod(initialMethod);
             setCategoryId("");
             setCategoryError(null);
           }}
@@ -183,20 +243,20 @@ export function TransactionFormDialog({
             key={methodKey}
             id="tx-payment-method"
             compact
-            defaultValue={defaultPaymentMethod}
-            defaultCardId={defaultCardId}
+            defaultValue={initialMethod}
+            defaultCardId={initialCardId}
             onMethodChange={setMethod}
           />
         )}
         <div className="order-2">
-          <CompactDateField id="tx-date" defaultValue={toUTCDateInputValue(todayInLima())} />
+          <CompactDateField id="tx-date" defaultValue={copyFrom?.date ?? toUTCDateInputValue(todayInLima())} />
         </div>
         {!isCharge && (
           <div className={`flex flex-col gap-1.5 ${kind === "EXPENSE" ? "order-3 col-span-2" : "order-1"}`}>
             <Label htmlFor="tx-account" className="text-xs text-muted-foreground">
               Cuenta
             </Label>
-            <Select name="accountId" defaultValue={defaultAccountId ?? undefined} required>
+            <Select name="accountId" defaultValue={initialAccountId ?? undefined} required>
               <SelectTrigger id="tx-account" className="w-full">
                 <SelectValue placeholder="Elegí una cuenta" />
               </SelectTrigger>
@@ -243,7 +303,25 @@ export function TransactionFormDialog({
         />
       </div>
 
-      <MoreDetailsFields idPrefix="tx" descriptionPlaceholder="Ej. Con el equipo por el cumpleaños de Ana" />
+      <MoreDetailsFields
+        idPrefix="tx"
+        defaultDescription={copyFrom?.description ?? null}
+        defaultReceiptUrls={copyFrom?.receiptUrls ?? []}
+        descriptionPlaceholder="Ej. Con el equipo por el cumpleaños de Ana"
+      />
+
+      {/* Las marcas del original también van en la copia. */}
+      {copyFrom && copyFrom.flags.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-xs text-muted-foreground">Marcas</span>
+          {copyFrom.flags.map((flag) => (
+            <span key={flag.id}>
+              <input type="hidden" name="flagId" value={flag.id} />
+              <FlagChip flag={flag} />
+            </span>
+          ))}
+        </div>
+      )}
 
       {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
     </ResponsiveFormDialog>

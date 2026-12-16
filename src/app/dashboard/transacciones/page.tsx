@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, FileUp } from "lucide-react";
+import { Copy, CreditCard, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -251,7 +251,7 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
             <TableHead className="hidden sm:table-cell">Cuenta</TableHead>
             <TableHead className="hidden md:table-cell">Método</TableHead>
             <TableHead className="text-right">Monto</TableHead>
-            <TableHead className="w-36" />
+            <TableHead className="w-44" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -362,6 +362,38 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
                       <ReceiptsDialog urls={t.receiptUrls} title={t.reason ?? t.description ?? undefined} />
                       {/* Marcas: aparte del lápiz, para ponerlas sin abrir el formulario. */}
                       <TransactionFlagsButton transactionId={t.id} flags={t.flags} options={flags} />
+                      {/* Duplicar: un movimiento nuevo con todos los valores de este (se pueden cambiar
+                          antes de guardar). Un pago de tarjeta paga un periodo: no se duplica. */}
+                      {t.kind !== "CARD_PAYMENT" && (
+                        <TransactionFormDialog
+                          accounts={accounts}
+                          incomeCategories={incomeCategories}
+                          expenseCategories={expenseCategories}
+                          frequentCategoryIds={frequentCategoryIds}
+                          reasonSuggestions={reasonSuggestions}
+                          copyFrom={{
+                            kind: t.kind,
+                            amount: t.amount,
+                            currency: t.currency,
+                            foreignAmount: t.foreignAmount,
+                            categoryId: t.categoryId,
+                            reason: t.reason,
+                            paymentMethod: t.paymentMethod,
+                            cardId: t.cardId,
+                            accountId: t.accountId,
+                            date: toUTCDateInputValue(t.date),
+                            description: t.description,
+                            receiptUrls: t.receiptUrls,
+                            flags: t.flags,
+                          }}
+                          trigger={
+                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+                              <Copy className="size-4" />
+                              <span className="sr-only">Duplicar movimiento</span>
+                            </Button>
+                          }
+                        />
+                      )}
                       {t.kind === "CARD_PAYMENT" ? (
                         // El pago se ve y se deshace desde el periodo que pagó.
                         <>

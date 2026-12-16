@@ -107,6 +107,12 @@ export async function createTransaction(_prevState: ActionState, formData: FormD
   });
   if (!category) return { error: "Categoría inválida." };
 
+  // Marcas (al duplicar, las del original): solo predefinidas o propias.
+  const flagIds = [...new Set(formData.getAll("flagId").map(String).filter(Boolean))];
+  const flags = flagIds.length
+    ? await prisma.flag.findMany({ where: { id: { in: flagIds }, OR: [{ userId: null }, { userId }] }, select: { id: true } })
+    : [];
+
   let money: Money = { amount, currency: "PEN", foreignAmount: null, exchangeRate: null };
   if (wantsUsd) {
     const reference = await readReferenceRate(userId);
@@ -128,6 +134,7 @@ export async function createTransaction(_prevState: ActionState, formData: FormD
       date,
       paymentMethod,
       receiptUrls: receipts.urls,
+      ...(flags.length ? { flags: { create: flags.map((flag) => ({ flagId: flag.id })) } } : {}),
     },
   });
 
