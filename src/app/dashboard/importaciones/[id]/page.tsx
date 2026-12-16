@@ -182,11 +182,11 @@ function MovementLine({
           <p>{formatLimaTime(movement.occurredAt)}</p>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
+          <p className="text-sm font-medium break-words">
             {income ? "De " : "A "}
             {movement.counterparty ?? "—"}
           </p>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="text-xs whitespace-pre-line break-words text-muted-foreground">
             <span className="sm:hidden">{formatDate(movement.date)} · </span>
             {transaction
               ? [

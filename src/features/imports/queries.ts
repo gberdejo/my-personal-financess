@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { shiftDay } from "@/lib/date";
-import { counterpartyKey, isImportSource, type ImportSource } from "@/lib/imports/sources";
+import { counterpartyKey, IMPORT_SOURCES, isImportSource, type ImportSource } from "@/lib/imports/sources";
+import { findCardByName, loadUserCards, soleActiveCard } from "@/features/cards/lookup";
 import { normalizeReason } from "@/lib/reason";
 import { amountLockInfo, type AmountLock } from "@/lib/transaction-lock";
 import { getReasonSuggestions } from "@/features/categories/queries";
@@ -116,17 +117,22 @@ export type ImportedMovementRow = {
     // true si la creó este movimiento; false si se vinculó a una existente.
     created: boolean;
   } | null;
-  // Categoría y motivo propuestos para aplicarlo.
-  suggestion: { categoryId: string | null; reason: string };
+  // Categoría y motivo propuestos para aplicarlo y de dónde salen: la plantilla (`FILE`), el
+  // último movimiento con la misma contraparte (`HISTORY`) o un motivo igual al mensaje (`MESSAGE`).
+  suggestion: { categoryId: string | null; reason: string; source: SuggestionSource | null };
   missingCategory: string | null;
   // Método de pago, tarjeta y comprobantes que trae la fila (plantilla genérica).
   paymentMethod: PaymentMethod | null;
   cardName: string | null;
   receiptUrls: string[];
+  // Si al aplicarlo será un consumo con tarjeta de crédito (no pide cuenta): con qué tarjeta.
+  charge: { cardName: string | null } | null;
   duplicates: DuplicateCandidate[];
   // Fecha de otra importación que ya trajo este mismo movimiento.
   alsoImportedAt: Date | null;
 };
+
+export type SuggestionSource = "FILE" | "HISTORY" | "MESSAGE";
 
 export type ImportDetail = { summary: ImportSummary; movements: ImportedMovementRow[] };
 
@@ -214,7 +220,7 @@ export async function getImport(importId: string): Promise<ImportDetail | null> 
 
   const pending = item.movements.filter((m) => movementStatus(m) === "PENDING");
   const dates = pending.map((m) => m.date.getTime());
-  const [history, { byName, byReason }, candidates, sameFingerprint] = await Promise.all([
+  const [history, { byName, byReason }, candidates, sameFingerprint, cards] = await Promise.all([
     counterpartyHistory(userId),
     categoryLookups(userId),
     pending.length
@@ -239,7 +245,21 @@ export async function getImport(importId: string): Promise<ImportDetail | null> 
       },
       select: { fingerprint: true, import: { select: { createdAt: true } } },
     }),
+    loadUserCards(userId),
   ]);
+
+  // Igual que al aplicar: el método de la fila, el elegido al importar o el de la fuente; con
+  // tarjeta de crédito, la tarjeta de la fila, la elegida al importar o la única activa.
+  const definition = isImportSource(item.source) ? IMPORT_SOURCES[item.source] : null;
+  const importCard = item.cardId ? (cards.find((c) => c.id === item.cardId) ?? null) : null;
+  const soleCard = soleActiveCard(cards);
+  const chargeOf = (m: (typeof item.movements)[number]) => {
+    if (m.kind !== "EXPENSE") return null;
+    const method = m.paymentMethod ?? item.paymentMethod ?? definition?.paymentMethod ?? null;
+    if (method !== "CREDIT_CARD") return null;
+    const card = (m.cardName ? findCardByName(cards, m.cardName) : null) ?? importCard ?? soleCard;
+    return { cardName: card?.name ?? null };
+  };
 
   // Transacciones que ya vienen de esta importación no cuentan como duplicado.
   const others = candidates.filter((t) => !t.importedMovements.some((m) => m.importId === item.id));
@@ -257,10 +277,15 @@ export async function getImport(importId: string): Promise<ImportDetail | null> 
     // la última vez con esa persona (el mensaje va en la descripción).
     const fileCategoryId = m.categoryName ? (byName.get(`${m.kind}|${counterpartyKey(m.categoryName)}`) ?? null) : null;
     const reason = m.reason ?? previous?.reason ?? "";
-    const categoryId =
-      fileCategoryId ??
-      previous?.categoryId ??
-      (m.message ? (byReason.get(`${m.kind}|${normalizeReason(m.message)}`) ?? null) : null);
+    const messageCategoryId = m.message ? (byReason.get(`${m.kind}|${normalizeReason(m.message)}`) ?? null) : null;
+    const categoryId = fileCategoryId ?? previous?.categoryId ?? messageCategoryId;
+    const source: SuggestionSource | null = fileCategoryId
+      ? "FILE"
+      : previous?.categoryId
+        ? "HISTORY"
+        : messageCategoryId
+          ? "MESSAGE"
+          : null;
     return {
       id: m.id,
       row: m.row,
@@ -294,12 +319,13 @@ export async function getImport(importId: string): Promise<ImportDetail | null> 
             created: m.createdTransaction,
           }
         : null,
-      suggestion: { categoryId, reason },
+      suggestion: { categoryId, reason, source },
       // Categoría del archivo que no existe (para avisar y poder crearla).
       missingCategory: m.categoryName && !fileCategoryId ? m.categoryName : null,
       paymentMethod: m.paymentMethod,
       cardName: m.cardName,
       receiptUrls: m.receiptUrls,
+      charge: status === "PENDING" ? chargeOf(m) : null,
       duplicates:
         status === "PENDING"
           ? others

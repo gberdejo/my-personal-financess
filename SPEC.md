@@ -291,8 +291,12 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
 ### 10.2 Flujo
 1. Subir archivo eligiendo origen, cuenta por defecto, método y tarjeta por defecto (`createImport`). Se guarda `TransactionImport` con sus `ImportedMovement`.
 2. **Duplicados entre importaciones**: se saltan los movimientos cuya `fingerprint` (origen, instante, tipo, monto, contraparte y, en la genérica, descripción) ya existe en otra importación del usuario (`skippedCount`).
-3. En el detalle (`/dashboard/importaciones/[id]`) el usuario elige qué hacer con cada movimiento:
-   - **Aplicar** (`applyMovements`): crea la transacción con `createdAt = occurredAt` (hora real), categoría/motivo/método/tarjeta propuestos y comprobantes; `createdTransaction = true`.
+3. En el detalle (`/dashboard/importaciones/[id]`) el usuario elige qué hacer con cada movimiento. La pestaña Pendientes se presenta como un estado de cuenta para conciliar:
+   - **Cuenta una sola vez**: arriba, "Se aplican en" con la cuenta de la importación (o la que se elija); todos los movimientos la usan salvo los que se cambien en su fila (la fila la resalta si es distinta). Los gastos que serán consumos con tarjeta de crédito no piden cuenta: muestran su tarjeta.
+   - **Agrupados por día** (del más nuevo al más viejo), con el neto del día y una casilla para elegir todo el día.
+   - **Cada fila en dos niveles**: arriba lo que dice el movimiento —contraparte, hora, monto y la descripción completa (se parte en varias líneas, no se corta), método de pago, comprobantes y avisos—; abajo la decisión: categoría, motivo y cuenta, con el origen de la sugerencia ("del archivo", "como la última vez con …", "por el mensaje").
+   - Una marca por fila dice si está lista para aplicar (tiene categoría) o le falta la categoría; arriba se resume cuántos de los elegidos están listos y cuántos no.
+   - **Aplicar** (`applyMovements`; la cuenta solo se exige si el gasto no es un consumo con tarjeta): crea la transacción con `createdAt = occurredAt` (hora real), categoría/motivo/método/tarjeta propuestos y comprobantes; `createdTransaction = true`.
    - **Vincular** a una transacción existente (posible duplicado: mismo tipo y monto, ±1 día; `linkMovement`, `createdTransaction = false`).
    - **Quitar** (`unapplyMovement`): borra la transacción si la creó el movimiento, o solo desvincula.
    - **Descartar / restaurar** (`setMovementsDiscarded`).

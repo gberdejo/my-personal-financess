@@ -193,6 +193,10 @@ export async function applyMovements(
   const kindByCategory = new Map(categories.map((c) => [c.id, c.kind]));
   const accountIds = new Set(accounts.map((a) => a.id));
 
+  // Método de pago de un gasto: el de la fila, el elegido al importar o el de la fuente.
+  const methodOf = (movement: (typeof movements)[number]) =>
+    movement.kind === "EXPENSE" ? (movement.paymentMethod ?? item.paymentMethod ?? definition.paymentMethod) : null;
+
   for (const applyItem of items) {
     const movement = movementById.get(applyItem.id);
     if (!movement) return { error: "Hay un movimiento que no es de esta importación." };
@@ -200,12 +204,11 @@ export async function applyMovements(
     if (kindByCategory.get(applyItem.categoryId) !== movement.kind) {
       return { error: "Hay una categoría que no corresponde al tipo de movimiento (gasto o ingreso)." };
     }
-    if (!accountIds.has(applyItem.accountId)) return { error: "Hay un movimiento sin cuenta válida." };
+    // Un consumo con tarjeta no sale de ninguna cuenta: no la necesita.
+    if (methodOf(movement) !== "CREDIT_CARD" && !accountIds.has(applyItem.accountId)) {
+      return { error: "Hay un movimiento sin cuenta válida." };
+    }
   }
-
-  // Método de pago de un gasto: el de la fila, el elegido al importar o el de la fuente.
-  const methodOf = (movement: (typeof movements)[number]) =>
-    movement.kind === "EXPENSE" ? (movement.paymentMethod ?? item.paymentMethod ?? definition.paymentMethod) : null;
   if (movements.some((m) => m.kind === "EXPENSE" && !methodOf(m))) {
     return { error: "Hay gastos sin método de pago." };
   }

@@ -79,6 +79,14 @@ El foco es **lo que hay que pagar**; lo consumido es secundario.
 - **Barra fija de pago** (`card-pay-bar.tsx`, `md:hidden`): `fixed inset-x-0 bottom-0 border-t bg-background` sólida (sin blur) con safe-area; monto `text-base font-semibold` + cuenta regresiva en serif itálica a la izquierda, botón Pagar a la derecha. Aparece (desliza desde abajo, `translate-y-full` → `translate-y-0`, 200 ms) solo cuando la tarjeta "Pagar ahora" sale de la pantalla (IntersectionObserver), así hay un único botón Pagar visible; oculta queda `inert`. La página reserva `pb-24`.
 - **Modal de pago** (`occurrence-dialog.tsx`): en móvil es `Sheet side="bottom"` `max-h-[90dvh] rounded-t-xl` con scroll, como los formularios de `ResponsiveFormDialog`.
 
+### Movimientos importados (conciliar)
+Pendientes de una importación como un estado de cuenta que se tilda (`imported-movements-table.tsx`).
+- **Barra fija** arriba (`sticky top-0 rounded-xl border bg-background`, sin blur): "Se aplican en" + Select de cuenta; a la derecha el resumen de lo elegido (cantidad, neto coloreado, "N listos · M sin categoría" con el faltante en `text-amber-700`), categoría para todos, Descartar y Aplicar (N).
+- **Encabezado de día**: mini-etiqueta `text-[10px] uppercase tracking-wide text-muted-foreground` con casilla para elegir el día y el neto del día a la derecha (`tabular-nums`, coloreado). Cada día es una Card con filas `divide-y`.
+- **Fila en dos niveles**: casilla · marca de estado · contenido · monto. Nivel 1: "A/De contraparte" `text-sm font-medium` + hora `text-xs tabular-nums`; descripción completa `text-sm text-muted-foreground whitespace-pre-line break-words`; meta en `text-xs` (método/tarjeta, comprobantes, "Ya importado", categoría del archivo que falta). Nivel 2 (tira de decisión, `mt-2 flex flex-wrap gap-2`): categoría `sm:w-56`, motivo `sm:w-48`, cuenta `sm:w-44` (texto apagado si es la de arriba, `font-medium` si es otra; en consumos, "Tarjeta X" en vez del Select) y el origen de la sugerencia en `text-xs text-muted-foreground`.
+- **Marca de estado de la fila**: círculo `size-4` — lista para aplicar: borde `primary` con `Check` chico; falta categoría: borde punteado `amber-500`. Fila elegida en `bg-primary/5`.
+- Posible duplicado: caja `bg-amber-500/10` debajo de la tira, con "Es esta: vincular".
+
 ### Préstamos
 Tarjeta por préstamo como la de Presupuestos (chip con la entidad, próxima cuota en serif itálica con la cuenta regresiva, "Cancelado" en `text-income`). La barra `LoanProgress` muestra el capital devuelto en `bg-income` (es deuda que baja, no un gasto). El cronograma se agrupa por año con `<details>` (año actual y siguiente abiertos); cada cuota reutiliza `OccurrenceStatusMark` y un capital negativo (periodo de gracia) va en `text-destructive`.
 
