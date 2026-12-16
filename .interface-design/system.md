@@ -87,6 +87,12 @@ Pendientes de una importación como un estado de cuenta que se tilda (`imported-
 - **Marca de estado de la fila**: círculo `size-4` — lista para aplicar: borde `primary` con `Check` chico; falta categoría: borde punteado `amber-500`. Fila elegida en `bg-primary/5`.
 - Posible duplicado: caja `bg-amber-500/10` debajo de la tira, con "Es esta: vincular".
 
+### Marcas de transacciones
+- **Paleta** (`FLAG_COLORS` en `src/lib/flags.ts`): 8 tonos fijos de Tailwind (red, orange, amber, green, teal, blue, violet, pink). Punto `size-2 rounded-full bg-{c}-500`; chip `bg-{c}-500/10 text-{c}-700 dark:text-{c}-300`. Son etiquetas del usuario, no semántica de la app: no reemplazan a `--income`/`--expense`/`destructive`.
+- **Chip** (`FlagChip`): `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium` con el punto de color. En la fila de Transacciones van debajo del motivo, en una fila `flex flex-wrap gap-1`.
+- **Botón de marcas**: icono `Flag` ghost `size-icon` junto al lápiz; si la transacción tiene marcas, el icono va en `text-foreground` (si no, `text-muted-foreground`). Abre un `Popover` `w-64`: mini-etiqueta "Marcas", filas `h-9 rounded-md px-2 hover:bg-muted` con punto + nombre + `Check` a la derecha si está puesta (se guarda al tocar); separador y "Nueva marca" que despliega nombre + **muestras de color** (8 círculos `size-6 rounded-full`, la elegida con `ring-2 ring-offset-2 ring-ring`) y "Crear y marcar".
+- **Sección Marcas** en Categorías: Card con filas `divide-y` (chip + "Predefinida" en `text-xs` o acciones editar/borrar; ocultas con `opacity-60` y "Mostrar").
+
 ### Préstamos
 Tarjeta por préstamo como la de Presupuestos (chip con la entidad, próxima cuota en serif itálica con la cuenta regresiva, "Cancelado" en `text-income`). La barra `LoanProgress` muestra el capital devuelto en `bg-income` (es deuda que baja, no un gasto). El cronograma se agrupa por año con `<details>` (año actual y siguiente abiertos); cada cuota reutiliza `OccurrenceStatusMark` y un capital negativo (periodo de gracia) va en `text-destructive`.
 

@@ -18,7 +18,9 @@ export async function getTransactionsForRange(
   method?: PaymentMethodFilter,
   accountId?: string,
   card?: CardFilter,
-  kind?: "INCOME" | "EXPENSE"
+  kind?: "INCOME" | "EXPENSE",
+  // Solo las que tienen esta marca.
+  flagId?: string
 ) {
   const userId = await requireUserId();
 
@@ -36,6 +38,7 @@ export async function getTransactionsForRange(
       ...(kind ? { kind } : {}),
       ...methodWhere,
       ...(accountId ? { accountId } : {}),
+      ...(flagId ? { flags: { some: { flagId } } } : {}),
     },
     include: {
       account: true,
@@ -49,6 +52,10 @@ export async function getTransactionsForRange(
       importedMovements: {
         select: { importId: true, createdTransaction: true, import: { select: { source: true } } },
         orderBy: { occurredAt: "asc" },
+      },
+      flags: {
+        select: { flag: { select: { id: true, name: true, color: true } } },
+        orderBy: { createdAt: "asc" },
       },
     },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -78,6 +85,8 @@ export async function getTransactionsForRange(
     categoryName: t.category.name,
     budget: t.budgetItem?.budget ?? null,
     receiptUrls: t.receiptUrls,
+    // Marcas de color puestas por el usuario, en el orden en que se pusieron.
+    flags: t.flags.map((f) => f.flag),
     amountLock: amountLockInfo(t),
     // Importaciones de donde viene (o a las que se vinculó) esta transacción.
     charge:

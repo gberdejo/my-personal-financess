@@ -1,13 +1,15 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CategoryReasonsEditor } from "@/components/finance/categories/category-reasons-editor";
 import { EditCategoryDialog } from "@/components/finance/categories/edit-category-dialog";
+import { FlagsManager } from "@/components/finance/flags/flags-manager";
+import { getFlags } from "@/features/flags/queries";
 import { requireUserId } from "@/lib/auth";
 import { getAllCategories } from "@/features/categories/queries";
 import { TRANSACTION_KIND_LABELS } from "@/lib/labels";
 import type { TransactionKind } from "@/generated/prisma/client";
 
 export default async function CategoriasPage() {
-  const [userId, categories] = await Promise.all([requireUserId(), getAllCategories()]);
+  const [userId, categories, flags] = await Promise.all([requireUserId(), getAllCategories(), getFlags()]);
 
   const groups: { kind: TransactionKind; items: typeof categories }[] = (
     ["EXPENSE", "INCOME"] as const
@@ -59,6 +61,17 @@ export default async function CategoriasPage() {
             ),
         )
       )}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-sm font-medium text-muted-foreground">Marcas</h2>
+          <p className="text-xs text-muted-foreground">
+            Etiquetas de color para encontrar transacciones (se ponen con la bandera de cada fila en Transacciones).
+            Las predefinidas se pueden ocultar; las tuyas, editar o borrar.
+          </p>
+        </div>
+        <FlagsManager flags={flags} />
+      </section>
     </div>
   );
 }

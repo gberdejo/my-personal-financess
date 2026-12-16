@@ -158,11 +158,65 @@ model Transaction {
   loanPrepayment         LoanPrepayment?
   // Movimientos importados (Yape, estados de cuenta) que la crearon o se vincularon a ella.
   importedMovements      ImportedMovement[]
+  // Marcas de color puestas por el usuario (Importante, Me deben…).
+  flags                  TransactionFlag[]
 
   @@index([userId, date])
   @@index([accountId])
   @@index([categoryId])
   @@index([cardId])
+}
+
+// Paleta fija de las marcas: se ven bien en modo claro y oscuro.
+enum FlagColor {
+  RED
+  ORANGE
+  AMBER
+  GREEN
+  TEAL
+  BLUE
+  VIOLET
+  PINK
+}
+
+// Marca de color para transacciones (Importante, Me deben, Por cobrar…). Solo es
+// una etiqueta: no cambia montos ni calcula deudas. Como en Category, userId null =
+// predefinida (no se edita ni se borra, pero cada usuario puede ocultarla).
+model Flag {
+  id        String    @id @default(cuid())
+  userId    String?
+  name      String
+  color     FlagColor
+  createdAt DateTime  @default(now())
+
+  transactions TransactionFlag[]
+  hiddenBy     HiddenFlag[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+// Marca puesta en una transacción (una transacción puede tener varias).
+model TransactionFlag {
+  transactionId String
+  flagId        String
+  createdAt     DateTime @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  flag        Flag        @relation(fields: [flagId], references: [id], onDelete: Cascade)
+
+  @@id([transactionId, flagId])
+  @@index([flagId])
+}
+
+// Marca predefinida que el usuario no quiere ver al marcar.
+model HiddenFlag {
+  userId String
+  flagId String
+
+  flag Flag @relation(fields: [flagId], references: [id], onDelete: Cascade)
+
+  @@id([userId, flagId])
 }
 
 // Presupuesto para algo que todavía no pasó (una fiesta, una obra, unas

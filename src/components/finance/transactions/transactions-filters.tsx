@@ -5,6 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AccountFilter } from "@/components/finance/transactions/account-filter";
+import { FlagFilter } from "@/components/finance/flags/flag-filter";
+import type { FlagOption } from "@/features/flags/queries";
 import { MovementKindFilter } from "@/components/finance/transactions/movement-kind-filter";
 import { PaymentMethodFilter } from "@/components/finance/transactions/payment-method-filter";
 import { PeriodRangeFilter, type PeriodSelection } from "@/components/finance/shared/period-range-filter";
@@ -15,7 +17,7 @@ type MethodSelection = { method: PaymentMethodFilterValue | null; card: CardFilt
 
 // Barra de consulta de Transacciones: primero el tipo (lo que más cambia lo que se ve) y
 // después periodo, cuenta y método. Se eligen sin consultar y se aplican juntos con
-// "Buscar", que los guarda en la URL (`?tipo=&periodo=&desde=&hasta=&account=&method=&tarjeta=`).
+// "Buscar", que los guarda en la URL (`?tipo=&periodo=&desde=&hasta=&account=&method=&tarjeta=&marca=`).
 export function TransactionsFilters({
   accounts,
   kind,
@@ -23,6 +25,8 @@ export function TransactionsFilters({
   account,
   method,
   card,
+  flags,
+  flag,
 }: {
   accounts: { id: string; name: string }[];
   kind: MovementKind | null;
@@ -30,6 +34,9 @@ export function TransactionsFilters({
   account: string | null;
   method: PaymentMethodFilterValue | null;
   card: CardFilter | null;
+  flags: FlagOption[];
+  // Id de la marca filtrada.
+  flag: string | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -38,6 +45,7 @@ export function TransactionsFilters({
   const [draftPeriod, setDraftPeriod] = useState<PeriodSelection>(period);
   const [draftAccount, setDraftAccount] = useState<string | null>(account);
   const [draftMethod, setDraftMethod] = useState<MethodSelection>({ method, card });
+  const [draftFlag, setDraftFlag] = useState<string | null>(flag);
   const [isPending, startTransition] = useTransition();
 
   const hasChanges =
@@ -47,7 +55,8 @@ export function TransactionsFilters({
     draftPeriod.customEnd !== period.customEnd ||
     draftAccount !== account ||
     draftMethod.method !== method ||
-    draftMethod.card !== card;
+    draftMethod.card !== card ||
+    draftFlag !== flag;
 
   // El método de pago solo existe en gastos: elegir uno pasa el tipo a Gastos,
   // y elegir Ingresos lo quita.
@@ -81,6 +90,8 @@ export function TransactionsFilters({
     else params.delete("method");
     if (draftMethod.card) params.set("tarjeta", draftMethod.card);
     else params.delete("tarjeta");
+    if (draftFlag) params.set("marca", draftFlag);
+    else params.delete("marca");
     startTransition(() => router.push(`${pathname}?${params.toString()}`));
   }
 
@@ -98,6 +109,7 @@ export function TransactionsFilters({
             onChange={changeMethod}
             disabled={draftKind === "INCOME"}
           />
+          <FlagFilter flags={flags} value={draftFlag} onChange={setDraftFlag} />
         </div>
         <Button onClick={handleSearch} disabled={isPending || !hasChanges} className="w-full sm:ml-auto sm:w-auto">
           <Search className="size-4" data-icon="inline-start" />

@@ -16,6 +16,9 @@ import { EditTransactionDialog } from "@/components/finance/transactions/edit-tr
 import { EditUsdPaymentDialog } from "@/components/finance/transactions/edit-usd-payment-dialog";
 import { ReceiptsDialog } from "@/components/finance/shared/receipts-dialog";
 import { ChargeStatusChip } from "@/components/finance/cards/charge-status-chip";
+import { FlagChip } from "@/components/finance/flags/flag-chip";
+import { TransactionFlagsButton } from "@/components/finance/flags/transaction-flags-button";
+import { getFlags } from "@/features/flags/queries";
 import { TransactionFormDialog } from "@/components/finance/transactions/transaction-form-dialog";
 import { getAccounts } from "@/features/accounts/queries";
 import { getCategories, getFrequentCategoryIds, getReasonSuggestions } from "@/features/categories/queries";
@@ -64,6 +67,8 @@ type SearchParams = {
   account?: string;
   // Con method=CREDIT_CARD: id de la tarjeta.
   tarjeta?: string;
+  // Id de una marca: solo las transacciones que la tienen.
+  marca?: string;
 };
 
 // Periodo elegido: `?periodo=` (con `desde`/`hasta` si es personalizado), o
@@ -103,18 +108,28 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
   const kind = method ? "EXPENSE" : kindParam;
   const accountParam = params.account;
 
-  const [accounts, cards] = await Promise.all([getAccounts(), getCreditCardOptions()]);
+  const [accounts, cards, flags] = await Promise.all([getAccounts(), getCreditCardOptions(), getFlags()]);
   // Solo una cuenta propia: un id ajeno o viejo en la URL se ignora.
   const account = accounts.find((a) => a.id === accountParam) ?? null;
   // Lo mismo con la tarjeta; solo cuenta junto con el método tarjeta de crédito.
   const filteredCard = cards.find((c) => c.id === params.tarjeta);
   const cardFilter = method === "CREDIT_CARD" && filteredCard ? { id: filteredCard.id, label: filteredCard.name } : null;
+  // Solo una marca propia o predefinida: un id ajeno o viejo en la URL se ignora.
+  const flag = flags.find((f) => f.id === params.marca) ?? null;
   // Cambia cuando cambian los filtros aplicados (URL), para reiniciar los que se están eligiendo.
-  const filtersKey = [kind, period.preset, period.customStart, period.customEnd, account?.id, method, cardFilter?.id].join("|");
+  const filtersKey = [kind, period.preset, period.customStart, period.customEnd, account?.id, method, cardFilter?.id, flag?.id].join("|");
 
   const [transactions, incomeCategories, expenseCategories, reasonSuggestions, frequentCategoryIds] =
     await Promise.all([
-      getTransactionsForRange(range.start, range.end, method ?? undefined, account?.id, cardFilter?.id, kind ?? undefined),
+      getTransactionsForRange(
+        range.start,
+        range.end,
+        method ?? undefined,
+        account?.id,
+        cardFilter?.id,
+        kind ?? undefined,
+        flag?.id
+      ),
       getCategories("INCOME"),
       getCategories("EXPENSE"),
       getReasonSuggestions(),
@@ -134,16 +149,24 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
       : method
         ? `con ${PAYMENT_METHOD_LABELS[method]}`
         : null;
-  const filterContext = [account ? `de ${account.name}` : null, methodContext].filter(Boolean).join(" ");
-  const hasActiveFilters = kind !== null || account !== null || method !== null;
-  // Limpiar quita tipo, cuenta y método, pero conserva el periodo.
+  const filterContext = [
+    account ? `de ${account.name}` : null,
+    methodContext,
+    flag ? `con la marca “${flag.name}”` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const hasActiveFilters = kind !== null || account !== null || method !== null || flag !== null;
+  // Limpiar quita tipo, cuenta, método y marca, pero conserva el periodo.
   const clearParams = new URLSearchParams();
   for (const key of ["periodo", "desde", "hasta", "month"] as const) {
     const value = params[key];
     if (value) clearParams.set(key, value);
   }
   const clearHref = clearParams.size ? `/dashboard/transacciones?${clearParams}` : "/dashboard/transacciones";
-  const emptyMessage = method
+  const emptyMessage = flag
+    ? `No hay transacciones con la marca “${flag.name}” en este periodo.`
+    : method
     ? "No hay gastos con este método de pago en este periodo."
     : `No hay ${kind === "INCOME" ? "ingresos" : kind === "EXPENSE" ? "gastos" : "transacciones"}${
         account ? ` de ${account.name}` : ""
@@ -183,6 +206,8 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
         account={account?.id ?? null}
         method={method}
         card={cardFilter?.id ?? null}
+        flags={flags}
+        flag={flag?.id ?? null}
       />
 
       {(transactions.length > 0 || hasActiveFilters) && (
@@ -226,7 +251,7 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
             <TableHead className="hidden sm:table-cell">Cuenta</TableHead>
             <TableHead className="hidden md:table-cell">Método</TableHead>
             <TableHead className="text-right">Monto</TableHead>
-            <TableHead className="w-28" />
+            <TableHead className="w-36" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -259,6 +284,13 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
                       >
                         de {t.budget.title}
                       </Link>
+                    )}
+                    {t.flags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {t.flags.map((f) => (
+                          <FlagChip key={f.id} flag={f} />
+                        ))}
+                      </div>
                     )}
                     {t.imports.map((item) => (
                       <Link
@@ -328,6 +360,8 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
                   <TableCell>
                     <div className="flex items-center justify-end">
                       <ReceiptsDialog urls={t.receiptUrls} title={t.reason ?? t.description ?? undefined} />
+                      {/* Marcas: aparte del lápiz, para ponerlas sin abrir el formulario. */}
+                      <TransactionFlagsButton transactionId={t.id} flags={t.flags} options={flags} />
                       {t.kind === "CARD_PAYMENT" ? (
                         // El pago se ve y se deshace desde el periodo que pagó.
                         <>

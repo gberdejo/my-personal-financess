@@ -70,6 +70,18 @@ async function seedGlobalCategory({ name, icon, reasons }: SeedCategory, kind: T
   }
 }
 
+// Marcas predefinidas (mismos ids que en la migración `transaction_flags`).
+const GLOBAL_FLAGS = [
+  { id: "flag_importante", name: "Importante", color: "RED" },
+  { id: "flag_revisar", name: "Revisar", color: "AMBER" },
+  { id: "flag_deuda", name: "Deuda", color: "ORANGE" },
+  { id: "flag_prestamo", name: "Préstamo", color: "VIOLET" },
+  { id: "flag_me_deben", name: "Me deben", color: "GREEN" },
+  { id: "flag_por_cobrar", name: "Por cobrar", color: "TEAL" },
+  { id: "flag_reembolsable", name: "Reembolsable", color: "BLUE" },
+  { id: "flag_compartido", name: "Compartido", color: "PINK" },
+] as const;
+
 async function main() {
   for (const category of INCOME_CATEGORIES) {
     await seedGlobalCategory(category, "INCOME");
@@ -79,7 +91,15 @@ async function main() {
     await seedGlobalCategory(category, "EXPENSE");
   }
 
-  console.log("Categorías y motivos predefinidos cargados.");
+  for (const flag of GLOBAL_FLAGS) {
+    await prisma.flag.upsert({
+      where: { id: flag.id },
+      create: { ...flag, userId: null },
+      update: {},
+    });
+  }
+
+  console.log("Categorías, motivos y marcas predefinidos cargados.");
 }
 
 main()

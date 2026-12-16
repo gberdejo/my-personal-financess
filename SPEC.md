@@ -21,7 +21,7 @@ Módulos (menú lateral, `src/lib/nav.ts`):
 | Tarjetas | `/dashboard/tarjetas` | Tarjetas de crédito, consumos por ciclo, estados de cuenta y pagos |
 | Préstamos | `/dashboard/prestamos` | Préstamos con cronograma de cuotas y prepagos |
 | Presupuestos | `/dashboard/presupuestos` | Gastos planificados para un evento que se aplican como gastos reales |
-| Categorías | `/dashboard/categorias` | Categorías de ingreso/gasto y sus motivos sugeridos |
+| Categorías | `/dashboard/categorias` | Categorías de ingreso/gasto, sus motivos sugeridos y las marcas de transacciones |
 | Cuentas | `/dashboard/cuentas` | Cuentas de ahorro y sus saldos |
 
 ---
@@ -103,6 +103,7 @@ Cada acción revalida las páginas que muestran lo que tocó. Por ejemplo, las a
 | `ScheduleFrequency` | `ONCE`, `WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY` |
 | `OccurrenceStatus` | `PAID`, `SKIPPED`, `PARTIAL` (solo tarjeta: una de las dos monedas resuelta) |
 | `BudgetTemplate` | `PARTY`, `EVENT`, `CONSTRUCTION`, `TRIP`, `SHOPPING`, `BLANK` |
+| `FlagColor` | `RED`, `ORANGE`, `AMBER`, `GREEN`, `TEAL`, `BLUE`, `VIOLET`, `PINK` (paleta fija de las marcas) |
 
 ### Modelos
 | Modelo | Qué es | Campos clave / relaciones |
@@ -111,6 +112,9 @@ Cada acción revalida las páginas que muestran lo que tocó. Por ejemplo, las a
 | `Category` | Categoría de ingreso o gasto | `userId` null = predefinida; `kind`; `icon`; único `(userId, name, kind)` |
 | `CategoryReason` | Motivo sugerido de una categoría | `userId` null = predefinido; único `(userId, categoryId, name)` |
 | `Transaction` | Movimiento real | `accountId?` (null solo en consumos con tarjeta), `categoryId`, `kind`, `amount` (S/), `currency`, `foreignAmount?`, `exchangeRate?`, `reason?`, `description?`, `date`, `paymentMethod?`, `cardId?`, `receiptUrls[]` |
+| `Flag` | Marca de transacciones | `userId` null = predefinida; `name`, `color` (`FlagColor`); único `(userId, name)` |
+| `TransactionFlag` | Marca puesta en una transacción | PK `(transactionId, flagId)`; cascade con la transacción y con la marca |
+| `HiddenFlag` | Marca predefinida que el usuario ocultó | PK `(userId, flagId)` |
 | `Budget` | Presupuesto de un evento | `title`, `description?`, `date?`, `template`, `accountId?` (cuenta propuesta) |
 | `BudgetItem` | Línea planificada | `description`, `quantity?`, `unitPrice?`, `amount`, `transactionId?` (único, `SetNull`) |
 | `ScheduledPayment` | Regla de pago programado / tarjeta / préstamo | `type`, `name`, `categoryId?`, `accountId?`, `paymentMethod?`, `amount?`, `frequency`, `startDate`, `endDate?`, `closingDay?`, `dueDay?`, `active` |
@@ -129,6 +133,7 @@ Cada acción revalida las páginas que muestran lo que tocó. Por ejemplo, las a
 Categorías globales (`userId = null`) con ícono y motivos:
 - **Ingreso**: Sueldo, Freelance, Inversiones, Otros ingresos.
 - **Gasto**: Alimentación, Supermercado, Transporte, Combustible, Auto y repuestos, Entretenimiento, Salud, Servicios, Vivienda, Educación, Ropa, Otros gastos.
+- **Marcas** globales (`Flag` con `userId = null`, ids fijos `flag_…`; las crea la migración `transaction_flags` y el seed): Importante (rojo), Revisar (ámbar), Deuda (naranja), Préstamo (violeta), Me deben (verde), Por cobrar (turquesa), Reembolsable (azul), Compartido (rosa).
 - La categoría del sistema “Pago de tarjeta” (`CARD_PAYMENT`, global) no viene del seed: la crea `cardPaymentCategoryId` al primer pago de tarjeta.
 
 ### Migraciones
@@ -163,7 +168,15 @@ Categorías globales (`userId = null`) con ícono y motivos:
 - Borrar una transacción: devuelve a pendiente la línea de presupuesto, la cuota del calendario (cascade), el prepago y los movimientos importados enlazados.
 - Los pagos de tarjeta en dólares se editan con `edit-usd-payment-dialog` (cambia el tipo de cambio y recalcula los consumos del ciclo).
 
-**Listado y filtros** (`searchParams`): `tipo` (`ingresos`/`gastos`), `periodo` (+ `desde`/`hasta` si es personalizado; `month=YYYY-MM` por compatibilidad; por defecto este mes), `method`, `tarjeta` (con `method=CREDIT_CARD`), `account`. Los filtros se aplican en lote con un botón de búsqueda. Muestra totales del periodo, conteo, hora real (`createdAt`), chip de estado del consumo (pendiente/pagado), comprobantes, origen de importación y enlaces al ciclo de la tarjeta.
+**Listado y filtros** (`searchParams`): `tipo` (`ingresos`/`gastos`), `periodo` (+ `desde`/`hasta` si es personalizado; `month=YYYY-MM` por compatibilidad; por defecto este mes), `method`, `tarjeta` (con `method=CREDIT_CARD`), `account`, `marca` (id de una marca: solo las transacciones que la tienen). Los filtros se aplican en lote con un botón de búsqueda. Muestra totales del periodo, conteo, hora real (`createdAt`), chip de estado del consumo (pendiente/pagado), comprobantes, origen de importación y enlaces al ciclo de la tarjeta.
+
+### 5.3.1 Marcas (`features/flags`, `src/lib/flags.ts`)
+- Etiquetas de color para encontrar y recordar transacciones (Importante, Me deben, Por cobrar…). Son solo etiquetas: no calculan saldos de deudas ni cambian montos.
+- Una transacción puede tener **varias** marcas (de cualquier tipo, también los pagos de tarjeta). Cada marca tiene un nombre (1–30 caracteres, único por usuario sin importar mayúsculas ni tildes, contando las predefinidas) y un color de la paleta fija de 8 (`FlagColor`), que se ve igual en modo claro y oscuro.
+- **Predefinidas** (`userId = null`): no se editan ni se borran, pero cada usuario puede ocultarlas (`HiddenFlag`); una marca oculta no se ofrece para marcar, pero sigue viéndose en las transacciones que ya la tienen.
+- **Propias**: se crean al vuelo al marcar una transacción o en Categorías; se renombran, cambian de color y se borran en Categorías (borrar una la quita de todas sus transacciones).
+- **En Transacciones**: cada fila tiene, aparte del lápiz de editar, un botón de bandera que abre un panel con las marcas para tildar (se guardan al tocar, sin botón Guardar) y "Nueva marca" (nombre + color, la crea y la pone). Las marcas puestas se ven como chips de color debajo del motivo. El filtro "Marca" de la barra muestra solo las transacciones con esa marca (con sus totales en la línea de resumen).
+- **En Categorías** (`/dashboard/categorias`), la sección "Marcas" lista todas: las propias con editar y borrar, las predefinidas con ocultar o mostrar, y "Nueva marca".
 
 ### 5.4 Comprobantes (`src/lib/receipts.ts`)
 - Solo se guardan **links** (máximo 10 por transacción), validados como URLs `https://`.
