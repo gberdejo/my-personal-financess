@@ -8,6 +8,7 @@ import { ImportedMovementsTable } from "@/components/finance/imports/imported-mo
 import { ReceiptsDialog } from "@/components/finance/shared/receipts-dialog";
 import { RestoreMovementButton, UnapplyMovementButton } from "@/components/finance/imports/imported-movement-actions";
 import { getAccounts } from "@/features/accounts/queries";
+import { getFlags } from "@/features/flags/queries";
 import {
   getCategories,
   getFrequentCategoryIds,
@@ -40,7 +41,7 @@ export default async function ImportacionPage({
   const { estado } = await searchParams;
   const tab = TABS.find((t) => t.param === estado) ?? TABS[0];
 
-  const [detail, accounts, incomeCategories, expenseCategories, frequentCategoryIds, reasonSuggestions] =
+  const [detail, accounts, incomeCategories, expenseCategories, frequentCategoryIds, reasonSuggestions, flags] =
     await Promise.all([
       getImport(id),
       getAccounts(),
@@ -48,6 +49,7 @@ export default async function ImportacionPage({
       getCategories("EXPENSE"),
       getFrequentCategoryIds(),
       getReasonSuggestions(),
+      getFlags(),
     ]);
   if (!detail) notFound();
 
@@ -128,6 +130,7 @@ export default async function ImportacionPage({
           expenseCategories={expenseCategories}
           frequentCategoryIds={frequentCategoryIds}
           reasonSuggestions={reasonSuggestions}
+          flags={flags}
         />
       ) : (
         <Card className="py-0">

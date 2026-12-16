@@ -1,9 +1,13 @@
 "use client";
 
 import { useActionState, useMemo, useState, useTransition } from "react";
-import { Check, Copy, CreditCard, Link2 } from "lucide-react";
+import { Check, Copy, CreditCard, Flag, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FlagMenu } from "@/components/finance/flags/flag-menu";
+import { FlagPicker } from "@/components/finance/flags/flag-picker";
+import type { FlagOption } from "@/features/flags/queries";
 import { CategoryCombobox } from "@/components/finance/categories/category-combobox";
 import { ReasonCombobox } from "@/components/finance/categories/reason-combobox";
 import { ReceiptsDialog } from "@/components/finance/shared/receipts-dialog";
@@ -20,8 +24,8 @@ import { cn } from "@/lib/utils";
 
 type Option = { id: string; name: string };
 // `saveReason`: el motivo se escribió nuevo; al aplicar se guarda como sugerencia de la categoría.
-// `accountId` vacío = la cuenta elegida arriba ("Se aplican en").
-type Draft = { categoryId: string; reason: string; saveReason: boolean; accountId: string };
+// `accountId` vacío = la cuenta elegida arriba ("Se aplican en"). `flagIds`: marcas opcionales.
+type Draft = { categoryId: string; reason: string; saveReason: boolean; accountId: string; flagIds: string[] };
 
 // "lun. 14 dic.": encabezado de cada día (fechas guardadas como medianoche UTC).
 const dayFormatter = new Intl.DateTimeFormat("es-PE", {
@@ -64,6 +68,7 @@ export function ImportedMovementsTable({
   expenseCategories,
   frequentCategoryIds,
   reasonSuggestions,
+  flags,
 }: {
   importId: string;
   movements: ImportedMovementRow[];
@@ -73,6 +78,8 @@ export function ImportedMovementsTable({
   expenseCategories: Option[];
   frequentCategoryIds: string[];
   reasonSuggestions: Record<string, ReasonSuggestion[]>;
+  // Marcas del usuario (predefinidas y propias) para ponerlas al aplicar.
+  flags: FlagOption[];
 }) {
   const [categories, setCategories] = useState({ INCOME: incomeCategories, EXPENSE: expenseCategories });
   // Cuenta de todos los movimientos que no la cambiaron en su fila.
@@ -107,7 +114,13 @@ export function ImportedMovementsTable({
       Object.fromEntries(
         movements.map((m): [string, Draft] => [
           m.id,
-          { categoryId: m.suggestion.categoryId ?? "", reason: m.suggestion.reason, saveReason: false, accountId: "" },
+          {
+            categoryId: m.suggestion.categoryId ?? "",
+            reason: m.suggestion.reason,
+            saveReason: false,
+            accountId: "",
+            flagIds: [],
+          },
         ])
       ),
     [movements]
@@ -158,6 +171,25 @@ export function ImportedMovementsTable({
       const next = { ...prev };
       for (const m of chosen) {
         next[m.id] = withCategory(next[m.id] ?? suggested[m.id], categoryId, reason);
+      }
+      return next;
+    });
+  }
+
+  // Marca de los elegidos: si todos la tienen se quita a todos; si no, se pone a todos.
+  function flagStateOfChosen(flagId: string): boolean | "some" {
+    const count = chosen.filter((m) => drafts[m.id].flagIds.includes(flagId)).length;
+    return count === 0 ? false : count === chosen.length ? true : "some";
+  }
+
+  function toggleFlagOnChosen(flagId: string, forceOn = false) {
+    const on = forceOn || flagStateOfChosen(flagId) !== true;
+    setEdited((prev) => {
+      const next = { ...prev };
+      for (const m of chosen) {
+        const draft = next[m.id] ?? suggested[m.id];
+        const without = draft.flagIds.filter((id) => id !== flagId);
+        next[m.id] = { ...draft, flagIds: on ? [...without, flagId] : without };
       }
       return next;
     });
@@ -244,6 +276,22 @@ export function ImportedMovementsTable({
                 Para poner una categoría a todos, elegí solo gastos o solo ingresos.
               </span>
             )}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline">
+                  <Flag />
+                  Marcar
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-64 p-1.5">
+                <FlagMenu
+                  options={flags}
+                  isOn={flagStateOfChosen}
+                  onToggle={(id) => toggleFlagOnChosen(id)}
+                  onCreated={(flag) => toggleFlagOnChosen(flag.id, true)}
+                />
+              </PopoverContent>
+            </Popover>
             <div className="ml-auto flex items-center gap-2">
               <Button
                 variant="outline"
@@ -308,6 +356,7 @@ export function ImportedMovementsTable({
                   selected={selected.has(m.id)}
                   categories={categories[m.kind]}
                   accounts={accounts}
+                  flags={flags}
                   frequentCategoryIds={frequentCategoryIds}
                   reasonSuggestions={reasonSuggestions}
                   creatingCategory={categoryPending && creatingFor === m.id}
@@ -356,6 +405,7 @@ function MovementRow({
   selected,
   categories,
   accounts,
+  flags,
   frequentCategoryIds,
   reasonSuggestions,
   creatingCategory,
@@ -372,6 +422,7 @@ function MovementRow({
   selected: boolean;
   categories: Option[];
   accounts: Option[];
+  flags: FlagOption[];
   frequentCategoryIds: string[];
   reasonSuggestions: Record<string, ReasonSuggestion[]>;
   creatingCategory: boolean;
@@ -516,6 +567,9 @@ function MovementRow({
               </Select>
             </div>
           )}
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            <FlagPicker options={flags} value={draft.flagIds} onChange={(flagIds) => onChange({ flagIds })} />
+          </div>
           {sourceHint && <span className="col-span-2 px-1 text-xs text-muted-foreground">{sourceHint}</span>}
         </div>
 

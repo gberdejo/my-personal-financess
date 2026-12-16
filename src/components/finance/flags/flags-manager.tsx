@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { ConfirmDeleteButton } from "@/components/finance/shared/confirm-delete-button";
 import { FlagChip } from "@/components/finance/flags/flag-chip";
 import { FlagColorPicker } from "@/components/finance/flags/flag-color-picker";
-import { NewFlagForm } from "@/components/finance/flags/transaction-flags-button";
+import { NewFlagForm } from "@/components/finance/flags/flag-menu";
 import { deleteFlag, setFlagHidden, updateFlag } from "@/features/flags/actions";
 import type { FlagOption } from "@/features/flags/queries";
 import type { FlagColor } from "@/generated/prisma/client";

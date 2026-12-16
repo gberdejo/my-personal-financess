@@ -175,7 +175,7 @@ Categorías globales (`userId = null`) con ícono y motivos:
 - Etiquetas de color para encontrar y recordar transacciones (Importante, Me deben, Por cobrar…). Son solo etiquetas: no calculan saldos de deudas ni cambian montos.
 - Una transacción puede tener **varias** marcas (de cualquier tipo, también los pagos de tarjeta). Cada marca tiene un nombre (1–30 caracteres, único por usuario sin importar mayúsculas ni tildes, contando las predefinidas) y un color de la paleta fija de 8 (`FlagColor`), que se ve igual en modo claro y oscuro.
 - **Predefinidas** (`userId = null`): no se editan ni se borran, pero cada usuario puede ocultarlas (`HiddenFlag`); una marca oculta no se ofrece para marcar, pero sigue viéndose en las transacciones que ya la tienen.
-- **Propias**: se crean al vuelo al marcar una transacción o en Categorías; se renombran, cambian de color y se borran en Categorías (borrar una la quita de todas sus transacciones).
+- **Propias**: se crean al vuelo al marcar una transacción, al elegir marcas en una importación o en Categorías; se renombran, cambian de color y se borran en Categorías (borrar una la quita de todas sus transacciones).
 - **En Transacciones**: cada fila tiene, aparte del lápiz de editar, un botón de bandera que abre un panel con las marcas para tildar (se guardan al tocar, sin botón Guardar) y "Nueva marca" (nombre + color, la crea y la pone). Las marcas puestas se ven como chips de color debajo del motivo. El filtro "Marca" de la barra muestra solo las transacciones con esa marca (con sus totales en la línea de resumen).
 - **En Categorías** (`/dashboard/categorias`), la sección "Marcas" lista todas: las propias con editar y borrar, las predefinidas con ocultar o mostrar, y "Nueva marca".
 
@@ -310,7 +310,8 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
    - **Agrupados por día** (del más nuevo al más viejo), con el neto del día y una casilla para elegir todo el día.
    - **Cada fila en dos niveles**: arriba lo que dice el movimiento —contraparte, hora, monto y la descripción completa (se parte en varias líneas, no se corta), método de pago, comprobantes y avisos—; abajo la decisión: categoría, motivo y cuenta, con el origen de la sugerencia ("del archivo", "como la última vez con …", "por el mensaje").
    - Una marca por fila dice si está lista para aplicar (tiene categoría) o le falta la categoría; arriba se resume cuántos de los elegidos están listos y cuántos no.
-   - **Aplicar** (`applyMovements`; la cuenta solo se exige si el gasto no es un consumo con tarjeta): crea la transacción con `createdAt = occurredAt` (hora real), categoría/motivo/método/tarjeta propuestos y comprobantes; `createdTransaction = true`.
+   - **Marcas (opcional)**: en la tira de decisión de cada fila se pueden tildar marcas (§5.3.1), y con varios elegidos, agregar una marca a todos desde la barra. También se puede crear una marca nueva ahí mismo. Al aplicar, la transacción queda con esas marcas.
+   - **Aplicar** (`applyMovements`; la cuenta solo se exige si el gasto no es un consumo con tarjeta; las marcas elegidas se guardan si son predefinidas o propias): crea la transacción con `createdAt = occurredAt` (hora real), categoría/motivo/método/tarjeta propuestos y comprobantes; `createdTransaction = true`.
    - **Vincular** a una transacción existente (posible duplicado: mismo tipo y monto, ±1 día; `linkMovement`, `createdTransaction = false`).
    - **Quitar** (`unapplyMovement`): borra la transacción si la creó el movimiento, o solo desvincula.
    - **Descartar / restaurar** (`setMovementsDiscarded`).

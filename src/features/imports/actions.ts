@@ -141,7 +141,15 @@ export async function createImport(_prevState: ImportActionState, formData: Form
 }
 
 // `saveReason`: motivo escrito nuevo, que se guarda como sugerencia de la categoría.
-type ApplyItem = { id: string; categoryId: string; accountId: string; reason: string; saveReason: boolean };
+type ApplyItem = {
+  id: string;
+  categoryId: string;
+  accountId: string;
+  reason: string;
+  saveReason: boolean;
+  // Marcas opcionales que lleva la transacción.
+  flagIds: string[];
+};
 
 function readItems(formData: FormData): ApplyItem[] | null {
   try {
@@ -153,6 +161,7 @@ function readItems(formData: FormData): ApplyItem[] | null {
       accountId: String(item?.accountId ?? ""),
       reason: String(item?.reason ?? "").trim(),
       saveReason: item?.saveReason === true,
+      flagIds: Array.isArray(item?.flagIds) ? [...new Set<string>(item.flagIds.map(String))] : [],
     }));
   } catch {
     return null;
@@ -180,7 +189,7 @@ export async function applyMovements(
   if (!item || !isImportSource(item.source)) return { error: "Importación inválida." };
   const definition = IMPORT_SOURCES[item.source];
 
-  const [movements, categories, accounts, cards] = await Promise.all([
+  const [movements, categories, accounts, cards, usableFlags] = await Promise.all([
     prisma.importedMovement.findMany({ where: { id: { in: items.map((i) => i.id) }, importId, userId } }),
     prisma.category.findMany({
       where: { id: { in: items.map((i) => i.categoryId) }, OR: [{ userId: null }, { userId }] },
@@ -188,7 +197,13 @@ export async function applyMovements(
     }),
     prisma.account.findMany({ where: { id: { in: items.map((i) => i.accountId) }, userId }, select: { id: true } }),
     loadUserCards(userId),
+    // Solo marcas predefinidas o propias; las demás se ignoran.
+    prisma.flag.findMany({
+      where: { id: { in: items.flatMap((i) => i.flagIds) }, OR: [{ userId: null }, { userId }] },
+      select: { id: true },
+    }),
   ]);
+  const flagIds = new Set(usableFlags.map((f) => f.id));
   const movementById = new Map(movements.map((m) => [m.id, m]));
   const kindByCategory = new Map(categories.map((c) => [c.id, c.kind]));
   const accountIds = new Set(accounts.map((a) => a.id));
@@ -242,6 +257,7 @@ export async function applyMovements(
           paymentMethod: methodOf(movement),
           cardId: cardOf(movement),
           receiptUrls: movement.receiptUrls,
+          flags: { create: applyItem.flagIds.filter((id) => flagIds.has(id)).map((flagId) => ({ flagId })) },
         },
       });
       await tx.importedMovement.update({

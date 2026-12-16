@@ -10,6 +10,8 @@ export type FlagActionState = { error?: string; flag?: FlagView } | null;
 function revalidateFlags() {
   revalidatePath("/dashboard/transacciones");
   revalidatePath("/dashboard/categorias");
+  // Las marcas también se eligen al aplicar movimientos importados.
+  revalidatePath("/dashboard/importaciones", "layout");
 }
 
 // Una marca del usuario o predefinida.
