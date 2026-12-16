@@ -14,7 +14,7 @@ Módulos (menú lateral, `src/lib/nav.ts`):
 
 | Menú | Ruta | Para qué |
 |---|---|---|
-| Resumen | `/dashboard` | Ingresos, gastos y balance de un periodo; análisis de gastos |
+| Resumen | `/dashboard` | Lo que entró y salió de las cuentas y los consumos con tarjeta de un periodo; análisis de gastos |
 | Transacciones | `/dashboard/transacciones` | Registro y listado de ingresos, gastos y pagos de tarjeta |
 | Importaciones | `/dashboard/importaciones` | Cargar movimientos desde Yape o una plantilla CSV/Excel |
 | Calendario | `/dashboard/calendario` | Pagos programados, vencimientos y feed para el celular |
@@ -227,7 +227,7 @@ El dato principal de una tarjeta es **lo que hay que pagar**, no lo consumido: e
 - **Modal de pago** (lo único que hace falta para pagar): una fila por moneda (Soles, Dólares) con lo que se debe. Antes de pagar, el monto de cada moneda pendiente se corrige con un lápiz (queda guardado como deuda del estado de cuenta). Mientras no se pague, esa deuda se deshace desde la misma fila: "Volver al estimado" (o "Quitar" si la moneda no tiene consumos, y vuelve a 0). Una moneda sin consumos muestra "Agregar deuda" para cargar un monto; recién con monto aparece Pagar. Si no se agrega nada, al pagar la otra moneda esta se cierra sola. Al pagar (o marcar) una moneda, el modal sigue abierto solo si la otra todavía debe; si no queda nada por pagar, se cierra. Si el vencimiento que muestra el modal cambia mientras está abierto (por ejemplo, "Pagar ahora" pasa al siguiente vencimiento después de pagar), el modal se cierra en lugar de mostrar el otro.
 - Con deuda en dos monedas, cada parte (soles/dólares) se paga o marca por separado (`payCardPart` / `undoCardPart`): con una sola resuelta queda `PARTIAL` (“Pagado en parte”), con las dos `PAID`. Una moneda sin deuda se completa sola. El pago en dólares es otra transacción `CARD_PAYMENT` con `currency USD` (`usdTransactionId`).
 - Al pagar se guarda el estimado (`estimatedAtPayment`, `estimatedUsdAtPayment`). Si después cambian los consumos del ciclo, el calendario avisa (`cycleChange`) hasta que el usuario lo da por visto (`acknowledgeCardCycleChange`).
-- `CARD_PAYMENT` resta del saldo pero **no es gasto**: Resumen y análisis cuentan los consumos, no el pago. Borrar el pago devuelve el vencimiento a pendiente.
+- `CARD_PAYMENT` resta del saldo pero **no es gasto**: los análisis cuentan los consumos, no el pago; el Resumen por cuenta lo muestra aparte, en "Pagos de tarjeta" (§11). Borrar el pago devuelve el vencimiento a pendiente.
 
 ---
 
@@ -322,9 +322,17 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
 
 ## 11. Resumen (`/dashboard`)
 
-- Filtro de periodo (presets de §3.3, por defecto últimos 7 días) y de cuenta (por defecto la primera creada); recarga con una Server Action (`getDashboardSummaryForRangeAction`) sin navegar.
-- Métricas: Ingresos, Gastos y Balance del periodo.
-- Análisis (solo `EXPENSE`, los pagos de tarjeta no cuentan): gastos por categoría (gráfico de torta), por método de pago, gastos más altos (con % del total) y gastos recurrentes (frecuencia por motivo), más la lista de transacciones del periodo.
+- Filtros: periodo (presets de §3.3, por defecto últimos 7 días), **cuenta** y **tarjeta**, independientes y combinables; recarga con una Server Action (`getDashboardSummaryForRangeAction`) sin navegar.
+  - Cuenta: "Todas las cuentas" (por defecto), una cuenta o "Ninguna cuenta".
+  - Tarjeta: "Ninguna tarjeta" (por defecto), "Todas las tarjetas" o una tarjeta (solo si hay tarjetas).
+  - Al menos uno de los dos tiene que elegir algo para buscar.
+- **Cuentas: la plata que entró y salió.** Todas las transacciones de las cuentas elegidas: ingresos, gastos y pagos de tarjeta (un pago de tarjeta es un débito de la cuenta en la fecha en que se pagó). Métricas: Balance (= ingresos − gastos − pagos de tarjeta, lo mismo que mueve el saldo), Ingresos, Gastos y Pagos de tarjeta. Los consumos con tarjeta no entran: todavía no salieron de ninguna cuenta.
+- **Tarjetas: los consumos.** Los consumos (gastos sin cuenta) de las tarjetas elegidas, por fecha de compra. Métrica "Consumos con tarjeta": total consumido y cuánto de eso está pendiente y cuánto pagado (estado del consumo según el pago de su ciclo, §6.3). Un consumo en dólares pendiente suma su estimado en soles.
+- **Análisis** —gastos por categoría (gráfico de torta), por método de pago, gastos más altos (con % del total) y gastos recurrentes (frecuencia por motivo)—: los gastos de las cuentas elegidas más los consumos de las tarjetas elegidas. Los pagos de tarjeta nunca entran (son un débito, no un gasto). Con cuentas y tarjetas a la vez, un consumo ya pagado se ve como consumo y su pago en "Pagos de tarjeta": por eso las métricas de cuentas y de tarjetas van separadas y no se suman entre sí.
+- **Aclaraciones para no sumar dos veces** (no cambian ningún cálculo):
+  - Con cuentas y tarjetas a la vez, arriba de los análisis: "Gastaste S/ X: S/ A de tus cuentas + S/ B con tarjeta", y si hubo pagos de tarjeta, "Los S/ P de pagos de tarjeta no se suman: pagan consumos que ya se contaron cuando compraste".
+  - La métrica "Pagos de tarjeta" dice debajo "salió de la cuenta · no es gasto".
+- **Transacciones del periodo**: los movimientos de las cuentas y los consumos elegidos, del más nuevo al más viejo. Un pago de tarjeta se ve en gris con "Pago de tarjeta · no suma en gastos"; un consumo, con su tarjeta y si está pendiente o pagado.
 
 ---
 

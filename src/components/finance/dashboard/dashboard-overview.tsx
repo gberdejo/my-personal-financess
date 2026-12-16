@@ -5,83 +5,76 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCreditCards } from "@/components/finance/cards/credit-cards-context";
 import { CategoryPieChart } from "@/components/finance/dashboard/category-pie-chart";
 import { PaymentMethodBreakdown } from "@/components/finance/dashboard/payment-method-breakdown";
 import { RecurringExpensesList } from "@/components/finance/dashboard/recurring-expenses-list";
 import { TopExpensesList } from "@/components/finance/dashboard/top-expenses-list";
 import { PeriodRangeFilter, type PeriodSelection } from "@/components/finance/shared/period-range-filter";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getDashboardSummaryForRangeAction } from "@/features/dashboard/actions";
+import { ALL, NONE } from "@/features/dashboard/filters";
+import type { DashboardSummary } from "@/features/dashboard/queries";
 import { getPresetRange } from "@/lib/period";
 import { toDateInputValue } from "@/lib/date";
 import { formatCurrency, formatTransactionDate } from "@/lib/format";
-import type { PaymentMethod, TransactionKind } from "@/generated/prisma/client";
+import { cn } from "@/lib/utils";
 
-type CategoryTotal = { name: string; total: number };
 type AccountOption = { id: string; name: string };
-
-// Valor del selector para ver todas las cuentas juntas.
-const ALL_ACCOUNTS = "ALL";
-type PaymentMethodTotal = { method: PaymentMethod | null; total: number };
-type TransactionRow = {
-  id: string;
-  date: Date;
-  reason: string | null;
-  amount: number;
-  kind: TransactionKind;
-  categoryName: string;
-  accountName: string | null;
-};
-type Summary = {
-  balance: number;
-  income: number;
-  expense: number;
-  expenseByCategory: CategoryTotal[];
-  expenseByPaymentMethod: PaymentMethodTotal[];
-  transactions: TransactionRow[];
-};
+type TransactionRow = DashboardSummary["transactions"][number];
 
 export function DashboardOverview({
   initialSummary,
   initialStart,
-  initialAccountId,
   accounts,
 }: {
-  initialSummary: Summary;
+  initialSummary: DashboardSummary;
   initialStart: string;
-  initialAccountId: string | null;
   accounts: AccountOption[];
 }) {
+  const cards = useCreditCards();
   const [draftSelection, setDraftSelection] = useState<PeriodSelection>(() => ({
     preset: "last7Days",
     customStart: initialStart,
     customEnd: toDateInputValue(new Date()),
   }));
-  const [draftAccountId, setDraftAccountId] = useState(initialAccountId ?? ALL_ACCOUNTS);
+  const [draftAccount, setDraftAccount] = useState<string>(ALL);
+  const [draftCard, setDraftCard] = useState<string>(NONE);
   // Filtros con los que se trajo el resumen que se está mostrando.
-  const [applied, setApplied] = useState(() => ({ selection: draftSelection, accountId: draftAccountId }));
-  const [summary, setSummary] = useState<Summary>(initialSummary);
+  const [applied, setApplied] = useState(() => ({
+    selection: draftSelection,
+    account: draftAccount,
+    card: draftCard,
+  }));
+  const [summary, setSummary] = useState<DashboardSummary>(initialSummary);
   const [isPending, startTransition] = useTransition();
 
+  const nothingChosen = draftAccount === NONE && draftCard === NONE;
   const hasChanges =
-    draftAccountId !== applied.accountId ||
+    draftAccount !== applied.account ||
+    draftCard !== applied.card ||
     draftSelection.preset !== applied.selection.preset ||
     draftSelection.customStart !== applied.selection.customStart ||
     draftSelection.customEnd !== applied.selection.customEnd;
 
+  // Nombre de lo que muestra cada métrica, según los filtros aplicados.
+  const accountLabel =
+    applied.account === ALL ? null : (accounts.find((a) => a.id === applied.account)?.name ?? null);
+  const cardLabel = applied.card === ALL ? null : (cards.find((c) => c.id === applied.card)?.name ?? null);
+
   function handleSearch() {
     const range = getPresetRange(draftSelection.preset, draftSelection.customStart, draftSelection.customEnd);
-    if (!range) return;
-    const selection = draftSelection;
-    const accountId = draftAccountId;
+    if (!range || nothingChosen) return;
+    const next = { selection: draftSelection, account: draftAccount, card: draftCard };
     startTransition(async () => {
       const result = await getDashboardSummaryForRangeAction(
         range.start.toISOString(),
         range.end.toISOString(),
-        accountId === ALL_ACCOUNTS ? null : accountId
+        next.account,
+        next.card
       );
       setSummary(result);
-      setApplied({ selection, accountId });
+      setApplied(next);
     });
   }
 
@@ -92,65 +85,99 @@ export function DashboardOverview({
         <div className="flex flex-col gap-1.5 sm:items-end">
           <div className="flex flex-wrap items-center gap-2">
             {accounts.length > 0 && (
-              <Select value={draftAccountId} onValueChange={setDraftAccountId}>
-                <SelectTrigger aria-label="Cuenta" className="w-48">
+              <Select value={draftAccount} onValueChange={setDraftAccount}>
+                <SelectTrigger aria-label="Cuenta" className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_ACCOUNTS}>Todas las cuentas</SelectItem>
+                  <SelectItem value={ALL}>Todas las cuentas</SelectItem>
                   {accounts.map((account) => (
                     <SelectItem key={account.id} value={account.id}>
                       {account.name}
+                    </SelectItem>
+                  ))}
+                  <SelectSeparator />
+                  <SelectItem value={NONE}>Ninguna cuenta</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            {cards.length > 0 && (
+              <Select value={draftCard} onValueChange={setDraftCard}>
+                <SelectTrigger aria-label="Tarjeta de crédito" className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Ninguna tarjeta</SelectItem>
+                  <SelectSeparator />
+                  <SelectItem value={ALL}>Todas las tarjetas</SelectItem>
+                  {cards.map((card) => (
+                    <SelectItem key={card.id} value={card.id}>
+                      {card.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
             <PeriodRangeFilter value={draftSelection} onApply={setDraftSelection} applyLabel="Listo" />
-            <Button onClick={handleSearch} disabled={isPending || !hasChanges}>
+            <Button onClick={handleSearch} disabled={isPending || !hasChanges || nothingChosen}>
               <Search className="size-4" data-icon="inline-start" />
               {isPending ? "Buscando…" : "Buscar"}
             </Button>
           </div>
-          {hasChanges && !isPending && (
-            <p className="text-xs text-muted-foreground">Presiona Buscar para actualizar el resumen.</p>
+          {nothingChosen ? (
+            <p className="text-xs text-muted-foreground">Elegí una cuenta o una tarjeta para buscar.</p>
+          ) : (
+            hasChanges &&
+            !isPending && <p className="text-xs text-muted-foreground">Presiona Buscar para actualizar el resumen.</p>
           )}
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardDescription>Balance del periodo</CardDescription>
-            <CardTitle className={`font-sans text-2xl not-italic font-semibold tabular-nums ${summary.balance < 0 ? "text-expense" : ""}`}>
-              {formatCurrency(summary.balance)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Ingresos</CardDescription>
-            <CardTitle className="font-sans text-2xl not-italic font-semibold tabular-nums text-income">
-              {formatCurrency(summary.income)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Gastos</CardDescription>
-            <CardTitle className="font-sans text-2xl not-italic font-semibold tabular-nums text-expense">
-              {formatCurrency(summary.expense)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+      {summary.accounts && (
+        <section aria-label="Cuentas" className="flex flex-col gap-2">
+          <p className="text-xs text-muted-foreground">
+            Lo que entró y salió de {accountLabel ? <span className="font-medium text-foreground">{accountLabel}</span> : "tus cuentas"}
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric
+              label="Balance del periodo"
+              value={summary.accounts.balance}
+              className={summary.accounts.balance < 0 ? "text-expense" : undefined}
+            />
+            <Metric label="Ingresos" value={summary.accounts.income} className="text-income" />
+            <Metric label="Gastos" value={summary.accounts.expense} className="text-expense" />
+            <Metric
+              label="Pagos de tarjeta"
+              value={summary.accounts.cardPayments}
+              hint="salió de la cuenta · no es gasto"
+            />
+          </div>
+        </section>
+      )}
+
+      {summary.cards && <CardChargesMetric data={summary.cards} cardName={cardLabel} />}
+
+      {summary.accounts && summary.cards && (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          Gastaste <span className="font-medium text-foreground">{formatCurrency(summary.spent)}</span>:{" "}
+          {formatCurrency(summary.accounts.expense)} de {accountLabel ?? "tus cuentas"} +{" "}
+          {formatCurrency(summary.cards.consumed)} con {cardLabel ?? "tarjeta"}.
+          {summary.accounts.cardPayments > 0 && (
+            <>
+              {" "}
+              Los <span className="font-medium text-foreground">{formatCurrency(summary.accounts.cardPayments)}</span> de
+              pagos de tarjeta no se suman: pagan consumos que ya se contaron cuando compraste.
+            </>
+          )}
+        </p>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <CategoryPieChart data={summary.expenseByCategory} />
 
-        <PaymentMethodBreakdown data={summary.expenseByPaymentMethod} totalExpense={summary.expense} />
+        <PaymentMethodBreakdown data={summary.expenseByPaymentMethod} totalExpense={summary.spent} />
 
-        <TopExpensesList transactions={summary.transactions} totalExpense={summary.expense} />
+        <TopExpensesList transactions={summary.transactions} totalExpense={summary.spent} />
 
         <RecurringExpensesList transactions={summary.transactions} />
 
@@ -169,28 +196,107 @@ export function DashboardOverview({
             ) : (
               <div className="flex max-h-96 flex-col divide-y overflow-y-auto">
                 {summary.transactions.map((t) => (
-                  <div key={t.id} className="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{t.reason || t.categoryName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t.categoryName} · {formatTransactionDate(t.date)}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 text-sm font-medium tabular-nums ${
-                        t.kind === "INCOME" ? "text-income" : "text-expense"
-                      }`}
-                    >
-                      {t.kind === "INCOME" ? "+" : "-"}
-                      {formatCurrency(t.amount)}
-                    </span>
-                  </div>
+                  <SummaryTransactionRow key={t.id} transaction={t} />
                 ))}
               </div>
             )}
           </CardContent>
         </Card>
       </div>
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  className,
+  hint,
+}: {
+  label: string;
+  value: number;
+  className?: string;
+  // Aclaración corta debajo del monto.
+  hint?: string;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className={cn("font-sans text-2xl not-italic font-semibold tabular-nums", className)}>
+          {formatCurrency(value)}
+        </CardTitle>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </CardHeader>
+    </Card>
+  );
+}
+
+// Consumos con tarjeta del periodo: no salieron de ninguna cuenta hasta que se paga la tarjeta.
+function CardChargesMetric({
+  data,
+  cardName,
+}: {
+  data: NonNullable<DashboardSummary["cards"]>;
+  cardName: string | null;
+}) {
+  const paidShare = data.consumed > 0 ? (data.paid / data.consumed) * 100 : 0;
+  return (
+    <Card>
+      <CardContent className="grid gap-4 sm:grid-cols-[1fr_minmax(0,18rem)] sm:items-end">
+        <div className="flex flex-col gap-1.5">
+          <CardDescription>Consumos con {cardName ?? "tarjetas"}</CardDescription>
+          <CardTitle className="font-sans text-2xl not-italic font-semibold tabular-nums text-expense">
+            {formatCurrency(data.consumed)}
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            {data.count === 1 ? "1 consumo" : `${data.count} consumos`} · no salen de tus cuentas hasta que pagás la tarjeta
+          </p>
+        </div>
+        {data.consumed > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-4 text-xs text-muted-foreground tabular-nums">
+              <span>
+                Pagado <span className="font-medium text-foreground">{formatCurrency(data.paid)}</span>
+              </span>
+              <span>
+                Pendiente <span className="font-medium text-foreground">{formatCurrency(data.pending)}</span>
+              </span>
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${paidShare}%` }} />
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SummaryTransactionRow({ transaction: t }: { transaction: TransactionRow }) {
+  const isCardPayment = t.kind === "CARD_PAYMENT";
+  const details = isCardPayment
+    ? ["Pago de tarjeta", t.accountName, "no suma en gastos"]
+    : t.chargeStatus
+      ? [t.categoryName, t.cardName, t.chargeStatus === "PAID" ? "Pagado" : "Pendiente"]
+      : [t.categoryName];
+  return (
+    <div className="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium">{t.reason || t.categoryName}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {[...details.filter(Boolean), formatTransactionDate(t.date)].join(" · ")}
+        </p>
+      </div>
+      <span
+        className={cn(
+          "shrink-0 text-sm font-medium tabular-nums",
+          t.kind === "INCOME" ? "text-income" : isCardPayment ? "text-muted-foreground" : "text-expense"
+        )}
+      >
+        {t.kind === "INCOME" ? "+" : "-"}
+        {formatCurrency(t.amount)}
+      </span>
     </div>
   );
 }
