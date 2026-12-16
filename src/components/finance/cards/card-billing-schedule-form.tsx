@@ -7,13 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { OccurrenceStatusMark } from "@/components/finance/schedule/occurrence-row";
@@ -264,7 +264,7 @@ function PasteScheduleDialog({
           Pegar cronograma
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <ResponsiveDialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Pegar cronograma del banco</DialogTitle>
           <DialogDescription>
@@ -314,7 +314,7 @@ function PasteScheduleDialog({
             Usar estas fechas
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

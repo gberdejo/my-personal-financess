@@ -5,13 +5,13 @@ import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveLoanInstallment } from "@/features/loans/actions";
@@ -95,7 +95,7 @@ export function LoanInstallmentDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <ResponsiveDialogContent>
         <DialogHeader>
           <DialogTitle>{isEdit ? `Cuota ${installment!.number}` : "Nueva cuota"}</DialogTitle>
           <DialogDescription>
@@ -158,7 +158,7 @@ export function LoanInstallmentDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

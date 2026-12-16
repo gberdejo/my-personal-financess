@@ -5,13 +5,13 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createAccount } from "@/features/accounts/actions";
@@ -38,7 +38,7 @@ export function AccountFormDialog() {
           Agregar cuenta de ahorro
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <ResponsiveDialogContent>
         <DialogHeader>
           <DialogTitle>Nueva cuenta de ahorro</DialogTitle>
           <DialogDescription>
@@ -69,7 +69,7 @@ export function AccountFormDialog() {
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

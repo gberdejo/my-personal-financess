@@ -37,7 +37,8 @@ export function ResponsiveFormDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  trigger: ReactNode;
+  // Null si el modal se abre desde afuera (controlado, sin disparador).
+  trigger: ReactNode | null;
   title: string;
   description: ReactNode;
   action: (formData: FormData) => void;
@@ -50,7 +51,7 @@ export function ResponsiveFormDialog({
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetTrigger asChild>{trigger}</SheetTrigger>
+        {trigger !== null && <SheetTrigger asChild>{trigger}</SheetTrigger>}
         <SheetContent side="bottom" className="max-h-[90dvh] gap-0 rounded-t-xl p-0">
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>
@@ -69,7 +70,7 @@ export function ResponsiveFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger !== null && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

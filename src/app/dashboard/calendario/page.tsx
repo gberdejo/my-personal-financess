@@ -75,13 +75,12 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="font-heading text-2xl font-medium italic md:text-3xl">Calendario</h1>
-        <div className="flex items-center justify-between gap-2">
-          <MonthNav year={year} month={month} />
-          <CalendarFeedDialog httpsUrl={httpsUrl} webcalUrl={webcalUrl} />
-          <ScheduledPaymentFormDialog accounts={accounts} categories={categories} />
-        </div>
+      {/* En el celular: título y acciones arriba, el mes en una fila propia de ancho completo. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <h1 className="mr-auto font-heading text-2xl font-medium italic md:text-3xl">Calendario</h1>
+        <MonthNav year={year} month={month} className="order-last w-full sm:order-none sm:w-auto" />
+        <CalendarFeedDialog httpsUrl={httpsUrl} webcalUrl={webcalUrl} />
+        <ScheduledPaymentFormDialog accounts={accounts} categories={categories} />
       </div>
 
       {payments.length === 0 ? (

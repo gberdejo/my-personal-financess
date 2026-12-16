@@ -10,6 +10,7 @@ import { CategoryCombobox } from "@/components/finance/categories/category-combo
 import { AmountInput } from "@/components/finance/shared/amount-input";
 import { CompactDateField } from "@/components/finance/shared/compact-date-field";
 import { MoreDetailsFields } from "@/components/finance/transactions/more-details-fields";
+import { useControllableOpen } from "@/hooks/use-controllable-open";
 import { ResponsiveFormDialog } from "@/components/finance/shared/responsive-form-dialog";
 import {
   ChargeCurrencyHint,
@@ -50,6 +51,8 @@ export function EditTransactionDialog({
   frequentCategoryIds,
   reasonSuggestions,
   trigger,
+  open: openProp,
+  onOpenChange,
 }: {
   transactionId: string;
   kind: MovementKind;
@@ -78,8 +81,12 @@ export function EditTransactionDialog({
   reasonSuggestions: Record<string, ReasonSuggestion[]>;
   // Disparador propio (p. ej. la fila entera de un consumo en el celular); si no, el lápiz.
   trigger?: React.ReactNode;
+  // Controlado desde afuera (p. ej. la lista del celular): sin disparador. Se monta de nuevo
+  // en cada apertura para arrancar desde los valores guardados.
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen, controlled] = useControllableOpen(openProp, onOpenChange);
   const [categories, setCategories] = useState(initialCategories);
   const [categoryId, setCategoryId] = useState(currentCategoryId);
   // Igual que al crear: elegir la categoría por un motivo lo completa.
@@ -114,7 +121,7 @@ export function EditTransactionDialog({
       setOpen(false);
     }
     wasPending.current = pending;
-  }, [pending, state]);
+  }, [pending, state, setOpen]);
 
   // Un consumo en dólares que pasa a soles muestra los soles que tenía (exactos o estimados);
   // si vuelve a dólares, vuelve su monto en US$. Se hace en los handlers, no en un efecto.
@@ -159,12 +166,14 @@ export function EditTransactionDialog({
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
-        trigger ?? (
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-            <Pencil className="size-4" />
-            <span className="sr-only">Editar movimiento</span>
-          </Button>
-        )
+        controlled
+          ? null
+          : (trigger ?? (
+              <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+                <Pencil className="size-4" />
+                <span className="sr-only">Editar movimiento</span>
+              </Button>
+            ))
       }
       title="Editar movimiento"
       description={

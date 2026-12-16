@@ -5,15 +5,16 @@ import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useControllableOpen } from "@/hooks/use-controllable-open";
 import { updateTransaction } from "@/features/transactions/actions";
 import { toSoles } from "@/lib/currency";
 import { formatCurrency } from "@/lib/format";
@@ -25,13 +26,18 @@ export function EditUsdPaymentDialog({
   currentDate,
   currentUsd,
   currentRate,
+  open: openProp,
+  onOpenChange,
 }: {
   transactionId: string;
   currentDate: string;
   currentUsd: number;
   currentRate: number;
+  // Controlado desde afuera (la lista del celular): sin disparador; se monta de nuevo al abrir.
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen, controlled] = useControllableOpen(openProp, onOpenChange);
   const [usd, setUsd] = useState(currentUsd.toFixed(2));
   const [rate, setRate] = useState(String(currentRate));
   const [state, formAction, pending] = useActionState(updateTransaction.bind(null, transactionId), null);
@@ -42,7 +48,7 @@ export function EditUsdPaymentDialog({
       setOpen(false);
     }
     wasPending.current = pending;
-  }, [pending, state]);
+  }, [pending, state, setOpen]);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -56,13 +62,15 @@ export function EditUsdPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-          <Pencil className="size-4" />
-          <span className="sr-only">Editar pago en dólares</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+      {!controlled && (
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+            <Pencil className="size-4" />
+            <span className="sr-only">Editar pago en dólares</span>
+          </Button>
+        </DialogTrigger>
+      )}
+      <ResponsiveDialogContent>
         <DialogHeader>
           <DialogTitle>Editar pago en dólares</DialogTitle>
           <DialogDescription>
@@ -114,7 +122,7 @@ export function EditUsdPaymentDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

@@ -16,12 +16,12 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import {
   disableCalendarFeed,
@@ -91,10 +91,10 @@ export function CalendarFeedDialog({ httpsUrl, webcalUrl }: { httpsUrl: string |
       <DialogTrigger asChild>
         <Button variant="outline">
           <Smartphone />
-          Sincronizar con el celular
+          <span className="sr-only lg:not-sr-only">Sincronizar con el celular</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <ResponsiveDialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Calendario en el celular</DialogTitle>
           <DialogDescription>
@@ -158,7 +158,7 @@ export function CalendarFeedDialog({ httpsUrl, webcalUrl }: { httpsUrl: string |
             </div>
           </div>
         )}
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

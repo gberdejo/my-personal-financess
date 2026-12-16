@@ -41,7 +41,8 @@ export function CardPayBar({
     <div
       inert={!visible}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-20 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-200 ease-out md:hidden",
+        // Encima de la barra inferior (que ya cubre el área segura); oculta, queda detrás de ella.
+        "fixed inset-x-0 bottom-[var(--mobile-nav-h)] z-20 border-t bg-background px-4 py-3 transition-transform duration-200 ease-out md:hidden",
         visible ? "translate-y-0" : "translate-y-full"
       )}
     >

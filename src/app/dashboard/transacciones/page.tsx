@@ -20,6 +20,7 @@ import { FlagChip } from "@/components/finance/flags/flag-chip";
 import { TransactionFlagsButton } from "@/components/finance/flags/transaction-flags-button";
 import { getFlags } from "@/features/flags/queries";
 import { TransactionFormDialog } from "@/components/finance/transactions/transaction-form-dialog";
+import { TransactionsMobileList } from "@/components/finance/transactions/transactions-mobile-list";
 import { getAccounts } from "@/features/accounts/queries";
 import { getCategories, getFrequentCategoryIds, getReasonSuggestions } from "@/features/categories/queries";
 import { deleteTransaction } from "@/features/transactions/actions";
@@ -242,14 +243,27 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
         </div>
       )}
 
-      <Table>
+      <TransactionsMobileList
+        transactions={transactions}
+        today={toUTCDateInputValue(todayInLima())}
+        emptyMessage={emptyMessage}
+        flagOptions={flags}
+        accounts={accounts}
+        incomeCategories={incomeCategories}
+        expenseCategories={expenseCategories}
+        frequentCategoryIds={frequentCategoryIds}
+        reasonSuggestions={reasonSuggestions}
+      />
+
+      {/* En el celular se usa la lista de arriba. */}
+      <Table className="hidden md:table">
         <TableHeader>
           <TableRow>
             <TableHead>Fecha</TableHead>
             <TableHead>Motivo</TableHead>
             <TableHead>Categoría</TableHead>
-            <TableHead className="hidden sm:table-cell">Cuenta</TableHead>
-            <TableHead className="hidden md:table-cell">Método</TableHead>
+            <TableHead>Cuenta</TableHead>
+            <TableHead>Método</TableHead>
             <TableHead className="text-right">Monto</TableHead>
             <TableHead className="w-44" />
           </TableRow>
@@ -304,17 +318,8 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
                       </Link>
                     ))}
                   </TableCell>
+                  <TableCell>{t.categoryName}</TableCell>
                   <TableCell>
-                    {t.categoryName}
-                    {t.paymentMethod && (
-                      <p className="text-xs text-muted-foreground md:hidden">
-                        {PAYMENT_METHOD_LABELS[t.paymentMethod]}
-                        {t.cardName && ` · ${t.cardName}`}
-                      </p>
-                    )}
-                    {t.charge && <ChargeStatusChip status={t.charge.status} className="mt-1 sm:hidden" />}
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">
                     {t.charge ? (
                       // Consumo: todavía no salió de ninguna cuenta (o salió con el pago del periodo).
                       <Link href={t.charge.href} className="flex flex-col gap-1 hover:underline">
@@ -325,7 +330,7 @@ export default async function TransaccionesPage({ searchParams }: { searchParams
                       t.accountName
                     )}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell>
                     {t.kind === "CARD_PAYMENT" ? (
                       <span className="text-muted-foreground">Pago de tarjeta</span>
                     ) : t.kind === "EXPENSE" ? (

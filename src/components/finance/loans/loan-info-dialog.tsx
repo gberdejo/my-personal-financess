@@ -5,13 +5,13 @@ import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { LoanInfoFields, type LoanInfoValues } from "@/components/finance/loans/loan-info-fields";
 import { updateLoanInfo } from "@/features/loans/actions";
 
@@ -53,7 +53,7 @@ export function LoanInfoDialog({
           <span className="sr-only">Editar préstamo</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
+      <ResponsiveDialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Editar préstamo</DialogTitle>
           <DialogDescription>Estos datos no cambian el cronograma de cuotas.</DialogDescription>
@@ -71,7 +71,7 @@ export function LoanInfoDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

@@ -36,6 +36,25 @@ Base 4px (escala Tailwind). `gap-4` entre tarjetas y secciones; `gap-3` entre fi
 ### Fila de transacción
 Descripción (o categoría si no hay) en `text-sm font-medium truncate`; debajo `categoría · fecha` en `text-xs text-muted-foreground`. Monto a la derecha con signo `+`/`-` y color income/expense. Fechas con `formatTransactionDate` (UTC).
 
+### Celular (< 768 px)
+- **Barra inferior** (`mobile-bottom-nav.tsx`, `md:hidden`):
+  - `fixed inset-x-0 bottom-0 z-40 border-t bg-background` sólida, sin blur, con `pb-[env(safe-area-inset-bottom)]`.
+  - 5 celdas `h-14` con ícono `size-5` y etiqueta `text-[10px]`. La activa va en `text-primary`; las demás, en `text-muted-foreground`.
+  - Al centro, el “+” es un círculo `size-12 rounded-full bg-primary text-primary-foreground`, que muestra un spinner mientras carga los datos.
+  - Altura en la variable `--mobile-nav-h` (`3.5rem` + safe-area, en `globals.css`). `main` reserva ese espacio y las barras fijas de una página usan `bottom-[var(--mobile-nav-h)]`.
+- **Diálogos** (`responsive-dialog.tsx`): `ResponsiveDialogContent` reemplaza a `DialogContent`.
+  - En el celular es un `Sheet side="bottom"` `max-h-[90dvh] rounded-t-xl` con el cuerpo con scroll.
+  - El `DialogFooter` queda pegado abajo (`sticky bottom-0 bg-popover` con safe-area).
+  - Los `AlertDialog` de confirmación siguen centrados.
+- **Selector en panel** (categoría y motivo):
+  - `Sheet side="bottom"` `h-[85dvh]`.
+  - Buscador `h-11 text-base` que no abre el teclado solo.
+  - Opciones `min-h-11 text-base`, con las frecuentes primero.
+- **Lista de Transacciones** (`transactions-mobile-list.tsx`):
+  - **Encabezado de día:** mini-etiqueta con la fecha y el neto del día a la derecha (`tabular-nums`, coloreado).
+  - **Contenedor:** cada día es una Card con filas `divide-y`.
+  - **Fila:** patrón "Fila de transacción" (`py-3`). La fila entera es el botón que abre Editar; a la derecha va un botón `⋯` ghost `size-9` con `DropdownMenu` (`modal={false}`, ítems `py-2`), cuyos modales se abren controlados y de a uno.
+
 ### Lista con proporción (ej. Gastos más altos, `top-expenses-list.tsx`)
 Número de puesto en serif itálica + barra fina `h-1 rounded-full bg-muted` con relleno `bg-expense/70` que muestra el % del total del periodo, % en `text-xs` a la derecha. Pie con `border-t pt-3 text-xs` que resume en una frase lo que significan los datos (cifras clave en `text-foreground font-medium`).
 
@@ -76,7 +95,7 @@ El foco es **lo que hay que pagar**; lo consumido es secundario.
 - **Columna Historial** (`lg:`): del más nuevo al más viejo, solo ciclos con vencimiento (no los anteriores a la tarjeta). Fila: marca de estado · título "Pago del 3 ene." ("En curso" el abierto) con línea de contexto `text-xs text-muted-foreground` (cuenta regresiva en serif itálica si está por pagar, "Pagado"/"Omitido", "consumiste S/ X" si hubo consumos, o "cierra … · paga …" en curso) · a la derecha **un solo monto** `text-sm font-semibold tabular-nums` con su mini-etiqueta debajo (`text-[10px] uppercase tracking-wide text-muted-foreground`): "debés" (`text-foreground`), "vencido" (`text-destructive`), "pagaste" (`text-expense`), "falta" o "consumido" (`text-expense`); "—" si no hay monto.
 - **Pestañas de ciclo** (`card-cycle-pills.tsx`, por debajo de `lg:`): mismo patrón que las pastillas de TC, `h-10 rounded-full border px-3 text-xs` con `OccurrenceStatusMark size-3.5` + fecha de pago "3 ene." ("En curso" para el ciclo abierto); activa `border-primary/20 bg-primary/10 text-primary`; vencida sin elegir `border-destructive/40 text-destructive`; fila `overflow-x-auto` que centra la activa.
 - **Consumos en móvil** (`card-charges-list.tsx`): patrón "Fila de transacción" en `divide-y`, filas `py-3`; la fila entera es el botón que abre la edición (sin lápiz; en la tabla de escritorio el lápiz sigue). El estado va una vez en el encabezado (`ChargeStatusChip`); por fila solo si el ciclo está pagado en parte.
-- **Barra fija de pago** (`card-pay-bar.tsx`, `md:hidden`): `fixed inset-x-0 bottom-0 border-t bg-background` sólida (sin blur) con safe-area; monto `text-base font-semibold` + cuenta regresiva en serif itálica a la izquierda, botón Pagar a la derecha. Aparece (desliza desde abajo, `translate-y-full` → `translate-y-0`, 200 ms) solo cuando la tarjeta "Pagar ahora" sale de la pantalla (IntersectionObserver), así hay un único botón Pagar visible; oculta queda `inert`. La página reserva `pb-24`.
+- **Barra fija de pago** (`card-pay-bar.tsx`, `md:hidden`): `fixed inset-x-0 bottom-[var(--mobile-nav-h)] border-t bg-background` sólida (sin blur), apoyada sobre la barra inferior; monto `text-base font-semibold` + cuenta regresiva en serif itálica a la izquierda, botón Pagar a la derecha. Aparece (desliza desde abajo, `translate-y-full` → `translate-y-0`, 200 ms) solo cuando la tarjeta "Pagar ahora" sale de la pantalla (IntersectionObserver), así hay un único botón Pagar visible; oculta queda `inert`. La página reserva `pb-24`.
 - **Modal de pago** (`occurrence-dialog.tsx`): en móvil es `Sheet side="bottom"` `max-h-[90dvh] rounded-t-xl` con scroll, como los formularios de `ResponsiveFormDialog`.
 
 ### Movimientos importados (conciliar)

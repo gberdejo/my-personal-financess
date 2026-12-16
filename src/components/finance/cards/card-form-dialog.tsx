@@ -5,13 +5,13 @@ import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createScheduledPayment, updateScheduledPayment } from "@/features/schedule/actions";
@@ -75,7 +75,7 @@ export function CardFormDialog({
           )}
         </DialogTrigger>
       )}
-      <DialogContent>
+      <ResponsiveDialogContent>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar tarjeta" : "Nueva tarjeta de crédito"}</DialogTitle>
           <DialogDescription>
@@ -127,7 +127,7 @@ export function CardFormDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

@@ -5,13 +5,13 @@ import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { renameCategory } from "@/features/categories/actions";
@@ -42,7 +42,7 @@ export function EditCategoryDialog({
           <span className="sr-only">Renombrar categoría</span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <ResponsiveDialogContent>
         <DialogHeader>
           <DialogTitle>Renombrar categoría</DialogTitle>
           <DialogDescription>Por ahora solo se puede modificar el nombre.</DialogDescription>
@@ -61,7 +61,7 @@ export function EditCategoryDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

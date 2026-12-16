@@ -10,7 +10,7 @@ Aplicación web para llevar las finanzas personales en soles (PEN), pensada para
 
 Debe servir para cualquier usuario y cualquier banco: los documentos de un banco en particular son solo ejemplos de entrada, nunca reglas codificadas.
 
-Módulos (menú lateral, `src/lib/nav.ts`):
+Módulos (`src/lib/nav.ts`; menú lateral en escritorio y barra inferior en el celular, ver §12):
 
 | Menú | Ruta | Para qué |
 |---|---|---|
@@ -166,17 +166,29 @@ Categorías globales (`userId = null`) con ícono y motivos:
 - **Montos bloqueados** (`src/lib/transaction-lock.ts`): el gasto de un prepago de préstamo tiene el monto fijo (`amountLock = "PREPAYMENT"`); el formulario no lo deja editar y el servidor conserva el actual.
 - Editar el monto de una transacción que pagó una cuota del calendario actualiza el `amount` de esa `ScheduledOccurrence`.
 - Borrar una transacción: devuelve a pendiente la línea de presupuesto, la cuota del calendario (cascade), el prepago y los movimientos importados enlazados.
-- **Duplicar** (botón aparte en cada fila, junto a las marcas; no en pagos de tarjeta): abre el formulario de nuevo movimiento con una copia de todos sus valores —tipo, monto (en US$ si era un consumo en dólares, con el tipo de cambio estimado de nuevo), fecha, categoría, motivo, método de pago, cuenta o tarjeta, descripción, comprobantes y marcas—, que se pueden cambiar antes de guardar. La hora (`createdAt`) es la del momento en que se guarda. No se copian los vínculos (presupuesto, cuota, importación, prepago ni monto bloqueado). Nada se guarda hasta presionar Guardar.
+- **Duplicar** (botón aparte en cada fila, junto a las marcas; en el celular, en el menú ⋯ de la fila; no en pagos de tarjeta): abre el formulario de nuevo movimiento con una copia de todos sus valores —tipo, monto (en US$ si era un consumo en dólares, con el tipo de cambio estimado de nuevo), fecha, categoría, motivo, método de pago, cuenta o tarjeta, descripción, comprobantes y marcas—, que se pueden cambiar antes de guardar. La hora (`createdAt`) es la del momento en que se guarda. No se copian los vínculos (presupuesto, cuota, importación, prepago ni monto bloqueado). Nada se guarda hasta presionar Guardar.
 - Los pagos de tarjeta en dólares se editan con `edit-usd-payment-dialog` (cambia el tipo de cambio y recalcula los consumos del ciclo).
 
 **Listado y filtros** (`searchParams`): `tipo` (`ingresos`/`gastos`), `periodo` (+ `desde`/`hasta` si es personalizado; `month=YYYY-MM` por compatibilidad; por defecto este mes), `method`, `tarjeta` (con `method=CREDIT_CARD`), `account`, `marca` (id de una marca: solo las transacciones que la tienen). Los filtros se aplican en lote con un botón de búsqueda. Muestra totales del periodo, conteo, hora real (`createdAt`), chip de estado del consumo (pendiente/pagado), comprobantes, origen de importación y enlaces al ciclo de la tarjeta.
+
+**En el celular** el listado no es una tabla sino una lista agrupada por día (`transactions-mobile-list`):
+- Cada día tiene un encabezado con la fecha y su neto: ingresos − gastos del día. Los pagos de tarjeta no cuentan, igual que en la línea de totales.
+- Cada fila muestra el motivo (o la descripción), la categoría y la hora, el método o la cuenta, las marcas, el estado del consumo y el monto. Si es en US$, los soles van debajo.
+- Tocar la fila abre Editar. En un pago de tarjeta abre el editor del pago en dólares; si el pago es en soles, lleva al periodo pagado.
+- El botón ⋯ de la fila reúne el resto, según corresponda:
+  - Marcas: el mismo panel, desde abajo.
+  - Duplicar.
+  - Comprobantes.
+  - Ver ciclo de la tarjeta (consumos) o Ver el periodo pagado (pagos de tarjeta).
+  - Ir al presupuesto e Ir a la importación.
+  - Eliminar, con confirmación.
 
 ### 5.3.1 Marcas (`features/flags`, `src/lib/flags.ts`)
 - Etiquetas de color para encontrar y recordar transacciones (Importante, Me deben, Por cobrar…). Son solo etiquetas: no calculan saldos de deudas ni cambian montos.
 - Una transacción puede tener **varias** marcas (de cualquier tipo, también los pagos de tarjeta). Cada marca tiene un nombre (1–30 caracteres, único por usuario sin importar mayúsculas ni tildes, contando las predefinidas) y un color de la paleta fija de 8 (`FlagColor`), que se ve igual en modo claro y oscuro.
 - **Predefinidas** (`userId = null`): no se editan ni se borran, pero cada usuario puede ocultarlas (`HiddenFlag`); una marca oculta no se ofrece para marcar, pero sigue viéndose en las transacciones que ya la tienen.
 - **Propias**: se crean al vuelo al marcar una transacción, al elegir marcas en una importación o en Categorías; se renombran, cambian de color y se borran en Categorías (borrar una la quita de todas sus transacciones).
-- **En Transacciones**: cada fila tiene, aparte del lápiz de editar, un botón de bandera que abre un panel con las marcas para tildar (se guardan al tocar, sin botón Guardar) y "Nueva marca" (nombre + color, la crea y la pone). Las marcas puestas se ven como chips de color debajo del motivo. El filtro "Marca" de la barra muestra solo las transacciones con esa marca (con sus totales en la línea de resumen).
+- **En Transacciones**: cada fila tiene, aparte del lápiz de editar, un botón de bandera (en el celular, "Marcas" en el menú ⋯ de la fila, que abre el panel desde abajo) que abre un panel con las marcas para tildar (se guardan al tocar, sin botón Guardar) y "Nueva marca" (nombre + color, la crea y la pone). Las marcas puestas se ven como chips de color debajo del motivo. El filtro "Marca" de la barra muestra solo las transacciones con esa marca (con sus totales en la línea de resumen).
 - **En Categorías** (`/dashboard/categorias`), la sección "Marcas" lista todas: las propias con editar y borrar, las predefinidas con ocultar o mostrar, y "Nueva marca".
 
 ### 5.4 Comprobantes (`src/lib/receipts.ts`)
@@ -340,7 +352,21 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
 
 - Sistema en `.interface-design/system.md`; tokens en `src/app/globals.css`: fondo `#f5f7f6`, `--income` verde petróleo `#0e6e63` (también primario), `--expense` cobre `#b3672e`, `--destructive` `#b3402c`, radio `0.85rem`, bordes rgba.
 - Títulos de página `font-heading` itálica; montos `tabular-nums`; sin sombras ni gradientes. El color siempre significa algo (ingreso vs. gasto).
-- Layout: sidebar colapsable (`app-sidebar`), formularios en diálogo o sheet según el tamaño (`responsive-form-dialog`, `use-mobile`), confirmación de borrado (`confirm-delete-button`), toasts con `sonner`.
+- Layout en escritorio: sidebar colapsable (`app-sidebar`).
+- Layout en el celular (< 768 px, `use-mobile`), barra inferior fija (`mobile-bottom-nav`):
+  - Pestañas: Resumen, Transacciones, un botón “+” al centro, Calendario y “Más”. “Más” abre el menú lateral con el resto de los módulos.
+  - El encabezado muestra el nombre de la app en lugar del botón del menú.
+  - El “+” abre “Nuevo movimiento” en la pantalla actual. Al tocarlo carga cuentas, categorías y motivos (`getTransactionFormData` en `features/transactions/form-data.ts`); guardar revalida igual que cualquier alta.
+  - Las barras fijas de una página (p. ej. el pago de tarjeta) quedan encima de la barra inferior.
+- Diálogos: en el celular, todo modal de formulario o de detalle se abre como un panel desde abajo:
+  - `responsive-form-dialog` para formularios con el pie fijo; `responsive-dialog` para el resto.
+  - El cuerpo hace scroll y los botones del pie siempre están a la vista.
+  - Las confirmaciones de borrado (`confirm-delete-button`) siguen centradas.
+- Selectores de categoría y motivo: en escritorio, un desplegable con buscador. En el celular, un panel desde abajo con:
+  - buscador que no abre el teclado solo;
+  - filas altas;
+  - las categorías frecuentes primero.
+- Toasts con `sonner`.
 - Carga: al navegar dentro del dashboard, mientras la página trae sus datos se muestra un esqueleto genérico (`src/app/dashboard/loading.tsx`: título, tres tarjetas y filas de lista con `Skeleton`); el sidebar y el encabezado siguen usables.
 - Landing en `/`, `sign-in` y `sign-up` de Clerk con `auth-shell`; ícono y Open Graph generados (`icon.tsx`, `opengraph-image.tsx`).
 - Idioma: UI, mensajes de error y comentarios en español (es-PE).

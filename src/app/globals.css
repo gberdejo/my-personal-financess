@@ -52,6 +52,8 @@
 }
 
 :root {
+  /* Alto de la barra inferior del celular (mobile-bottom-nav), con el área segura. */
+  --mobile-nav-h: calc(3.5rem + env(safe-area-inset-bottom));
   --background: #f5f7f6;
   --foreground: #1c2624;
   --card: #ffffff;

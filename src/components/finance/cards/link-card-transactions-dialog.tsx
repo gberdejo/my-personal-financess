@@ -5,13 +5,13 @@ import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { linkCardTransactions } from "@/features/cards/actions";
 import type { LinkCandidate } from "@/features/cards/queries";
 import { formatCurrency, formatTransactionDate } from "@/lib/format";
@@ -71,7 +71,7 @@ export function LinkCardTransactionsDialog({
           {candidates.length === 1 ? "Pasar 1 gasto" : `Pasar ${candidates.length} gastos`}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <ResponsiveDialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Pasar gastos a {cardName}</DialogTitle>
           <DialogDescription>
@@ -120,7 +120,7 @@ export function LinkCardTransactionsDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

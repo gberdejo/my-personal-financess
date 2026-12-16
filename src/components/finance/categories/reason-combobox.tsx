@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, History, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, History, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PickerPanel } from "@/components/finance/shared/picker-panel";
 import { normalizeReason } from "@/lib/reason";
 import { cn } from "@/lib/utils";
 import type { ReasonSuggestion } from "@/features/categories/queries";
@@ -86,8 +86,23 @@ export function ReasonCombobox({
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange} modal>
-      <PopoverTrigger asChild>
+    <PickerPanel
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Motivo"
+      listRef={listRef}
+      popoverClassName="min-w-56"
+      search={{
+        value: query,
+        onChange: (next) => {
+          setQuery(next);
+          setActiveIndex(0);
+        },
+        onKeyDown: handleKeyDown,
+        placeholder: "Buscar o escribir un motivo…",
+        label: "Buscar motivo",
+      }}
+      trigger={
         <Button
           id={id}
           type="button"
@@ -99,77 +114,59 @@ export function ReasonCombobox({
           <span className={cn("truncate", !value && "text-muted-foreground")}>{value || "Motivo"}</span>
           <ChevronDown className="size-4 text-muted-foreground" />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-56 p-0">
-        <div className="flex items-center gap-2 border-b px-2.5">
-          <Search className="size-4 shrink-0 text-muted-foreground" />
-          <input
-            autoFocus
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Buscar o escribir un motivo…"
-            aria-label="Buscar motivo"
-            className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </div>
-        <div ref={listRef} role="listbox" className="max-h-64 overflow-y-auto p-1">
-          {options.length === 0 && (
-            <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-              {suggestions.length === 0 ? "Esta categoría no tiene motivos: escribí uno." : "Sin motivos."}
-            </p>
-          )}
-          {options.map((option, index) => {
-            const active = index === activeIndex;
-            const key =
-              option.type === "suggestion" ? `s-${option.suggestion.name}` : option.type === "create" ? "create" : "clear";
-            return (
-              <div key={key}>
-                {option.type !== "suggestion" && index > 0 && <div className="-mx-1 my-1 h-px bg-border" />}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={option.type === "suggestion" && normalizeReason(option.suggestion.name) === selectedKey}
-                  data-index={index}
-                  onMouseMove={() => setActiveIndex(index)}
-                  onClick={() => choose(option)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
-                    active && "bg-accent text-accent-foreground"
+      }
+    >
+      {options.length === 0 && (
+        <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+          {suggestions.length === 0 ? "Esta categoría no tiene motivos: escribí uno." : "Sin motivos."}
+        </p>
+      )}
+      {options.map((option, index) => {
+        const active = index === activeIndex;
+        const key =
+          option.type === "suggestion" ? `s-${option.suggestion.name}` : option.type === "create" ? "create" : "clear";
+        return (
+          <div key={key}>
+            {option.type !== "suggestion" && index > 0 && <div className="-mx-1 my-1 h-px bg-border" />}
+            <button
+              type="button"
+              role="option"
+              aria-selected={option.type === "suggestion" && normalizeReason(option.suggestion.name) === selectedKey}
+              data-index={index}
+              onMouseMove={() => setActiveIndex(index)}
+              onClick={() => choose(option)}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                active && "bg-accent text-accent-foreground"
+              )}
+            >
+              {option.type === "create" && (
+                <>
+                  <Plus className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">
+                    Nuevo motivo <span className="font-medium">“{option.name}”</span>
+                  </span>
+                </>
+              )}
+              {option.type === "clear" && (
+                <>
+                  <X className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="text-muted-foreground">Sin motivo</span>
+                </>
+              )}
+              {option.type === "suggestion" && (
+                <>
+                  {!option.suggestion.saved && (
+                    <History className="size-3.5 shrink-0 text-muted-foreground" aria-label="Usado antes" />
                   )}
-                >
-                  {option.type === "create" && (
-                    <>
-                      <Plus className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate">
-                        Nuevo motivo <span className="font-medium">“{option.name}”</span>
-                      </span>
-                    </>
-                  )}
-                  {option.type === "clear" && (
-                    <>
-                      <X className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="text-muted-foreground">Sin motivo</span>
-                    </>
-                  )}
-                  {option.type === "suggestion" && (
-                    <>
-                      {!option.suggestion.saved && (
-                        <History className="size-3.5 shrink-0 text-muted-foreground" aria-label="Usado antes" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{option.suggestion.name}</span>
-                      {normalizeReason(option.suggestion.name) === selectedKey && <Check className="size-4 shrink-0" />}
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+                  <span className="min-w-0 flex-1 truncate">{option.suggestion.name}</span>
+                  {normalizeReason(option.suggestion.name) === selectedKey && <Check className="size-4 shrink-0" />}
+                </>
+              )}
+            </button>
+          </div>
+        );
+      })}
+    </PickerPanel>
   );
 }

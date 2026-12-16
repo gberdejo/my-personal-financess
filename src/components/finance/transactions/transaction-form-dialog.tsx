@@ -19,6 +19,7 @@ import { PaymentMethodSelect } from "@/components/finance/shared/payment-method-
 import { AmountInput } from "@/components/finance/shared/amount-input";
 import { CompactDateField } from "@/components/finance/shared/compact-date-field";
 import { MoreDetailsFields } from "@/components/finance/transactions/more-details-fields";
+import { useControllableOpen } from "@/hooks/use-controllable-open";
 import { ResponsiveFormDialog } from "@/components/finance/shared/responsive-form-dialog";
 import {
   ChargeCurrencyHint,
@@ -68,6 +69,8 @@ export function TransactionFormDialog({
   defaultKind = null,
   trigger,
   copyFrom = null,
+  open: openProp,
+  onOpenChange,
 }: {
   accounts: AccountOption[];
   incomeCategories: CategoryOption[];
@@ -86,8 +89,12 @@ export function TransactionFormDialog({
   trigger?: React.ReactNode;
   // Duplicar: el formulario arranca con una copia de este movimiento (ver `TransactionCopy`).
   copyFrom?: TransactionCopy | null;
+  // Controlado desde afuera (el "+" de la barra del celular, el menú ⋯ de una fila): sin
+  // disparador. Se monta de nuevo en cada apertura para arrancar limpio (o con la copia).
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen, controlled] = useControllableOpen(openProp, onOpenChange);
   // Valores con los que arranca (y vuelve) el formulario: la copia o los filtros de la página.
   const initialKind: MovementKind = copyFrom?.kind ?? defaultKind ?? "EXPENSE";
   const initialMethod = copyFrom ? copyFrom.paymentMethod : defaultPaymentMethod;
@@ -159,7 +166,7 @@ export function TransactionFormDialog({
     }
     wasPending.current = pending;
     // `resetToCopy` cambia en cada render, pero el efecto solo actúa al terminar de guardar.
-  }, [pending, state, setCategoryError, defaultPaymentMethod, initialKind, copyFrom, resetToCopy]);
+  }, [pending, state, setOpen, setCategoryError, defaultPaymentMethod, initialKind, copyFrom, resetToCopy]);
 
   // El contenido del modal se desmonta al cerrarse: al abrirlo, el tipo y el método vuelven a
   // los del filtro para que coincidan con lo que muestran los selectores.
@@ -194,12 +201,14 @@ export function TransactionFormDialog({
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
-        trigger ?? (
-          <Button>
-            <Plus />
-            Agregar movimiento
-          </Button>
-        )
+        controlled
+          ? null
+          : (trigger ?? (
+              <Button>
+                <Plus />
+                Agregar movimiento
+              </Button>
+            ))
       }
       title={copyFrom ? "Duplicar movimiento" : "Nuevo movimiento"}
       description={

@@ -112,3 +112,6 @@ export async function getTransactionsForRange(
     })),
   }));
 }
+
+// Una fila del listado de Transacciones (la tabla y la lista del celular).
+export type TransactionListItem = Awaited<ReturnType<typeof getTransactionsForRange>>[number];

@@ -5,13 +5,13 @@ import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/finance/shared/responsive-dialog";
 import { LoanCsvImport } from "@/components/finance/loans/loan-csv-import";
 import { importLoanSchedule } from "@/features/loans/actions";
 
@@ -41,7 +41,7 @@ export function ImportScheduleDialog({ scheduledPaymentId, paidCount }: { schedu
           Importar cronograma
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <ResponsiveDialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Importar cronograma</DialogTitle>
           <DialogDescription>
@@ -60,7 +60,7 @@ export function ImportScheduleDialog({ scheduledPaymentId, paidCount }: { schedu
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

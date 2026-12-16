@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PickerPanel } from "@/components/finance/shared/picker-panel";
 import { cn } from "@/lib/utils";
 import type { ReasonSuggestion } from "@/features/categories/queries";
 
@@ -145,10 +145,23 @@ export function CategoryCombobox({
   }
 
   return (
-    // `modal`: dentro de un Dialog, el bloqueo de scroll del diálogo impide
-    // scrollear la lista (está en un portal fuera de él). Modal la habilita.
-    <Popover open={open} onOpenChange={handleOpenChange} modal>
-      <PopoverTrigger asChild>
+    <PickerPanel
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Categoría"
+      listRef={listRef}
+      popoverClassName="min-w-64"
+      search={{
+        value: query,
+        onChange: (next) => {
+          setQuery(next);
+          setActiveIndex(0);
+        },
+        onKeyDown: handleKeyDown,
+        placeholder: "Buscar categoría o motivo…",
+        label: "Buscar categoría",
+      }}
+      trigger={
         <Button
           id={id}
           type="button"
@@ -163,72 +176,54 @@ export function CategoryCombobox({
           </span>
           <ChevronDown className="size-4 text-muted-foreground" />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
-        <div className="flex items-center gap-2 border-b px-2.5">
-          <Search className="size-4 shrink-0 text-muted-foreground" />
-          <input
-            autoFocus
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Buscar categoría o motivo…"
-            aria-label="Buscar categoría"
-            className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </div>
-        <div ref={listRef} role="listbox" className="max-h-64 overflow-y-auto p-1">
-          {options.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted-foreground">Sin categorías.</p>}
-          {options.map((option, index) => {
-            const section = option.type === "category" ? option.section : "";
-            const prev = options[index - 1];
-            const showHeader = section && (!prev || prev.type !== "category" || prev.section !== section);
-            const active = index === activeIndex;
-            return (
-              <div key={option.type === "create" ? "create" : `${option.section}-${option.category.id}`}>
-                {showHeader && (
-                  <p className="px-2 pt-2 pb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                    {section}
-                  </p>
-                )}
-                {option.type === "create" && index > 0 && <div className="-mx-1 my-1 h-px bg-border" />}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={option.type === "category" && option.category.id === value}
-                  data-index={index}
-                  onMouseMove={() => setActiveIndex(index)}
-                  onClick={() => choose(option)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
-                    active && "bg-accent text-accent-foreground"
-                  )}
-                >
-                  {option.type === "create" ? (
-                    <>
-                      <Plus className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate">
-                        Crear categoría <span className="font-medium">“{option.name}”</span>
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="min-w-0 flex-1 truncate">
-                        {option.category.name}
-                        {option.via && <span className="text-muted-foreground"> · {option.via}</span>}
-                      </span>
-                      {option.category.id === value && <Check className="size-4 shrink-0" />}
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+      }
+    >
+      {options.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted-foreground">Sin categorías.</p>}
+      {options.map((option, index) => {
+        const section = option.type === "category" ? option.section : "";
+        const prev = options[index - 1];
+        const showHeader = section && (!prev || prev.type !== "category" || prev.section !== section);
+        const active = index === activeIndex;
+        return (
+          <div key={option.type === "create" ? "create" : `${option.section}-${option.category.id}`}>
+            {showHeader && (
+              <p className="px-2 pt-2 pb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                {section}
+              </p>
+            )}
+            {option.type === "create" && index > 0 && <div className="-mx-1 my-1 h-px bg-border" />}
+            <button
+              type="button"
+              role="option"
+              aria-selected={option.type === "category" && option.category.id === value}
+              data-index={index}
+              onMouseMove={() => setActiveIndex(index)}
+              onClick={() => choose(option)}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                active && "bg-accent text-accent-foreground"
+              )}
+            >
+              {option.type === "create" ? (
+                <>
+                  <Plus className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">
+                    Crear categoría <span className="font-medium">“{option.name}”</span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 truncate">
+                    {option.category.name}
+                    {option.via && <span className="text-muted-foreground"> · {option.via}</span>}
+                  </span>
+                  {option.category.id === value && <Check className="size-4 shrink-0" />}
+                </>
+              )}
+            </button>
+          </div>
+        );
+      })}
+    </PickerPanel>
   );
 }
