@@ -215,7 +215,7 @@ Categorías globales (`userId = null`) con ícono y motivos:
 - La **deuda del estado de cuenta** (`CardStatement`) se corrige por moneda en el mismo modal de pago (`saveCardStatementPart`): cada moneda es independiente (null = se usa su estimado de consumos) y, si las dos quedan vacías, se borra la fila. El calendario usa `statementAmount ?? estimado` por moneda. No hay página aparte: la ruta vieja `/dashboard/tarjetas/[id]/[fecha]` redirige al detalle de la tarjeta en ese vencimiento (`?pago=`), para no romper los links del calendario del celular.
 - El estado de cada consumo (pendiente/pagado) no se guarda: lo calcula `chargeStatuses` (`features/cards/charges.ts`) según si el vencimiento de su ciclo está pagado.
 - “Pasar N gastos” en el detalle de la tarjeta (`linkCardTransactions`; solo aparece si hay gastos del ciclo para pasar): convierte gastos antiguos con tarjeta y cuenta (ya descontados) en consumos.
-- Detalle `/dashboard/tarjetas/[id]?ciclo=YYYY-MM` (mes del cierre) o `?pago=YYYY-MM-DD` (vencimiento): consumos del ciclo, desglose por moneda (`card-cycle-breakdown`: consumido y pagado en soles y en dólares, y total en soles) y el pago. La lista de tarjetas muestra los consumos de los últimos ciclos.
+- Detalle `/dashboard/tarjetas/[id]?ciclo=YYYY-MM` (mes del cierre) o `?pago=YYYY-MM-DD` (vencimiento; con `&abrir=1` se abre su modal de pago, lo usa el calendario del celular): consumos del ciclo, desglose por moneda (`card-cycle-breakdown`: consumido y pagado en soles y en dólares, y total en soles) y el pago. La lista de tarjetas muestra los consumos de los últimos ciclos.
 
 ### 6.3.1 Pantallas de Tarjetas (lo que se ve primero)
 El dato principal de una tarjeta es **lo que hay que pagar**, no lo consumido: el monto del vencimiento (deuda del estado de cuenta o, si no hay, el estimado de consumos), su fecha de pago con cuenta regresiva y su estado. Lo consumido en el ciclo es secundario.
@@ -256,13 +256,20 @@ El dato principal de una tarjeta es **lo que hay que pagar**, no lo consumido: e
 - Estados mostrados: Pendiente, Vencido, Pagado en parte, Pagado, Omitido.
 
 ### 7.3 Vistas
-- Grilla mensual (`calendar-month-grid`, `?month=YYYY-MM`), “Vencidos y próximos” (próximos 7 días y vencidos sin importar el mes), lista de pagos programados.
+- Grilla mensual (`calendar-month-grid`, `?month=YYYY-MM`; con `&abrir=<pagoId>:<YYYY-MM-DD>` se abre el modal de ese vencimiento, ver §7.4), “Vencidos y próximos” (próximos 7 días y vencidos sin importar el mes), lista de pagos programados.
 - **Sugerencias** (`getScheduleSuggestions`): gastos con el mismo motivo presentes en ≥ 3 de los últimos 6 meses, con ≤ 2 por mes en promedio y que no están programados. Propone nombre, categoría, cuenta, método, monto (el más reciente) y día (mediana). Se muestran hasta 6.
 
 ### 7.4 Calendario en el celular (`features/calendar-feed`, `src/lib/ical.ts`)
 - Botón “Sincronizar con el celular”: crea, regenera (el link viejo da 404) o desactiva el `CalendarFeed`. Token `randomBytes(24)` en base64url.
 - Ruta pública `GET /api/calendario/[token]`: `.ics` de solo lectura, sin sesión de Clerk, `Cache-Control: no-store`.
-- Eventos de día completo (fechas UTC) de hoy − 90 a hoy + 400 días: vencimientos con monto y estado, cierres de tarjeta y prepagos. Los pendientes (y prepagos sin registrar) llevan alarma 1 día antes a las 9:00 (`TRIGGER:-PT15H`); pagados y omitidos no. Cada evento trae un link “Abrir” al dominio público (`publicOrigin`, respeta proxies).
+- Eventos de día completo (fechas UTC) de hoy − 90 a hoy + 400 días: vencimientos, cierres de tarjeta, prepagos y el aviso de vencidos.
+- **Título de un vencimiento**, con el estado delante: `✓ Pagado · Luz · S/ 120.00`, `⚠ Vencido · Luz · S/ 120.00`, `◐ Falta S/ 50.00 · Visa` (pagado en parte: lo que falta; si ya venció, con `⚠` en vez de `◐`), `Pendiente · Luz · S/ 120.00` y `Omitido · Luz`. Los grandes por pagar llevan `❗` delante (ver prioridad).
+- **Descripción** (una línea por dato): el estado (pagado: el día y la cuenta de salida, o “solo marcado” si no creó gasto; vencido: hace cuántos días), lo pagado frente al estimado si difieren y la categoría. Préstamo: cuota N/M con capital, interés, seguros y saldo después. Tarjeta: cada moneda con movimiento (pagada con día y cuenta, solo marcada o lo que falta), el tipo de cambio del pago en dólares, si la deuda es la del estado de cuenta o el estimado de consumos (con el ciclo abierto, puede subir) y si los consumos cambiaron después de pagarla. Al final, el link (Google no muestra el campo `URL`).
+- **Link** (campo `URL` y en la descripción, al dominio público con `publicOrigin`, que respeta proxies): abre el modal del vencimiento. Servicios y préstamos: `/dashboard/calendario?month=YYYY-MM&abrir=<pagoId>:<YYYY-MM-DD>`; tarjetas: `/dashboard/tarjetas/[id]?pago=YYYY-MM-DD&abrir=1`. Al cerrar el modal se quita `abrir` de la URL; si el vencimiento no existe, la página se ve como siempre. Cierres y prepagos llevan link a su tarjeta o préstamo.
+- **Aviso de vencidos**: mientras haya vencidos (o pagados en parte ya vencidos), un evento en el día de hoy (hora de Lima): `⚠ 2 pagos vencidos · S/ 300.00`, con la lista en la descripción (nombre, lo que falta y cuándo venció) y link al calendario. Su UID es por día (`vencidos:YYYY-MM-DD`): cada día es un evento nuevo (con su alarma) y el del día anterior sale del feed.
+- **Prioridad** (`PRIORITY:1`): los vencidos, el aviso de vencidos y los 3 vencimientos por pagar más grandes de cada mes (solo si ese mes tiene más de 3 por pagar; los dólares se pasan a soles con el último tipo de cambio usado, `latestExchangeRate`, o 1 a 1 si nunca hubo). Como la mayoría de apps no muestra `PRIORITY`, los grandes también llevan `❗` en el título y “Prioridad alta” en la descripción. El resto no lleva prioridad.
+- **Alarmas**: los pendientes, vencidos y pagados en parte (y prepagos sin registrar) avisan 1 día antes a las 9:00 (`TRIGGER:-PT15H`); pagados, omitidos y cierres no. El aviso de vencidos avisa el mismo día a las 9:00 (`TRIGGER:PT9H`). El iPhone respeta las alarmas del calendario suscrito; Google Calendar no las usa.
+- Cierres de tarjeta: `Cierre · Visa`. Prepagos: `✓ Prepago · Préstamo · S/ 5,000.00` si ya se registró; si no, sin `✓` y con alarma.
 - `getEntriesForUser` y `prepaymentsForUser` no piden sesión y solo se usan desde el feed.
 
 ---
@@ -334,7 +341,7 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
 
 ## 11. Resumen (`/dashboard`)
 
-- Filtros: periodo (presets de §3.3, por defecto últimos 7 días), **cuenta** y **tarjeta**, independientes y combinables; recarga con una Server Action (`getDashboardSummaryForRangeAction`) sin navegar.
+- Filtros: periodo (presets de §3.3, por defecto el mes actual, “Este mes”), **cuenta** y **tarjeta**, independientes y combinables; recarga con una Server Action (`getDashboardSummaryForRangeAction`) sin navegar.
   - Cuenta: "Todas las cuentas" (por defecto), una cuenta o "Ninguna cuenta".
   - Tarjeta: "Ninguna tarjeta" (por defecto), "Todas las tarjetas" o una tarjeta (solo si hay tarjetas).
   - Al menos uno de los dos tiene que elegir algo para buscar.
@@ -358,6 +365,7 @@ Un préstamo es un `ScheduledPayment` de tipo `LOAN` con un `Loan` 1:1 (parámet
   - El encabezado muestra el nombre de la app en lugar del botón del menú.
   - El “+” abre “Nuevo movimiento” en la pantalla actual. Al tocarlo carga cuentas, categorías y motivos (`getTransactionFormData` en `features/transactions/form-data.ts`); guardar revalida igual que cualquier alta.
   - Las barras fijas de una página (p. ej. el pago de tarjeta) quedan encima de la barra inferior.
+  - La barra se levanta lo que pida el sistema: en los celulares con navegación por gestos (barra de inicio del iPhone, gestos de Android) sube sobre esa zona; con botones, queda casi al borde. Para eso el viewport usa `viewport-fit=cover` (`viewport` en `src/app/layout.tsx`) y la barra usa `env(safe-area-inset-bottom)`, con un mínimo de `0.5rem`.
 - Diálogos: en el celular, todo modal de formulario o de detalle se abre como un panel desde abajo:
   - `responsive-form-dialog` para formularios con el pie fijo; `responsive-dialog` para el resto.
   - El cuerpo hace scroll y los botones del pie siempre están a la vista.

@@ -65,7 +65,7 @@ export function MobileBottomNav() {
     <>
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-(--mobile-nav-pb) md:hidden"
       >
         <ul className="grid h-14 grid-cols-5">
           {LEFT_TABS.map((item) => (

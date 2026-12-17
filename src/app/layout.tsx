@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Karla, Newsreader, Roboto_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Toaster } from "@/components/ui/sonner";
@@ -27,6 +27,12 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://my-personal-financess-production.up.railway.app"),
   title: "Finanzas Personales",
   description: "Gestión de finanzas personales",
+};
+
+// `cover` deja que la página llegue hasta el borde y hace que env(safe-area-inset-*) informe
+// la barra de gestos del sistema; así la barra inferior del celular se levanta solo donde hace falta.
+export const viewport: Viewport = {
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

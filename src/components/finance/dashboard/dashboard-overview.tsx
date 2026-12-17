@@ -34,7 +34,7 @@ export function DashboardOverview({
 }) {
   const cards = useCreditCards();
   const [draftSelection, setDraftSelection] = useState<PeriodSelection>(() => ({
-    preset: "last7Days",
+    preset: "thisMonth",
     customStart: initialStart,
     customEnd: toDateInputValue(new Date()),
   }));

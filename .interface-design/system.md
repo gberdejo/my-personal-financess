@@ -38,10 +38,11 @@ Descripción (o categoría si no hay) en `text-sm font-medium truncate`; debajo 
 
 ### Celular (< 768 px)
 - **Barra inferior** (`mobile-bottom-nav.tsx`, `md:hidden`):
-  - `fixed inset-x-0 bottom-0 z-40 border-t bg-background` sólida, sin blur, con `pb-[env(safe-area-inset-bottom)]`.
+  - `fixed inset-x-0 bottom-0 z-40 border-t bg-background` sólida, sin blur, con `pb-(--mobile-nav-pb)`.
+  - `--mobile-nav-pb` = `max(0.5rem, env(safe-area-inset-bottom))`: con navegación por gestos sube sobre la barra de inicio; con botones deja `0.5rem`. Solo funciona porque el viewport es `viewport-fit=cover` (`src/app/layout.tsx`); sin eso, `env()` vale 0.
   - 5 celdas `h-14` con ícono `size-5` y etiqueta `text-[10px]`. La activa va en `text-primary`; las demás, en `text-muted-foreground`.
   - Al centro, el “+” es un círculo `size-12 rounded-full bg-primary text-primary-foreground`, que muestra un spinner mientras carga los datos.
-  - Altura en la variable `--mobile-nav-h` (`3.5rem` + safe-area, en `globals.css`). `main` reserva ese espacio y las barras fijas de una página usan `bottom-[var(--mobile-nav-h)]`.
+  - Altura en la variable `--mobile-nav-h` (`3.5rem` + `--mobile-nav-pb`, en `globals.css`). `main` reserva ese espacio y las barras fijas de una página usan `bottom-[var(--mobile-nav-h)]`.
 - **Diálogos** (`responsive-dialog.tsx`): `ResponsiveDialogContent` reemplaza a `DialogContent`.
   - En el celular es un `Sheet side="bottom"` `max-h-[90dvh] rounded-t-xl` con el cuerpo con scroll.
   - El `DialogFooter` queda pegado abajo (`sticky bottom-0 bg-popover` con safe-area).

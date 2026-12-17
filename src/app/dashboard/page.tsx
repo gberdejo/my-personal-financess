@@ -6,9 +6,9 @@ import { toUTCDateInputValue } from "@/lib/date";
 import { getPresetRange, periodNowInLima } from "@/lib/period";
 
 export default async function DashboardPage() {
-  // Carga inicial: últimos 7 días, todas las cuentas y ninguna tarjeta.
-  const range = getPresetRange("last7Days", "", "", periodNowInLima());
-  if (!range) throw new Error("No se pudo calcular el rango de los últimos 7 días");
+  // Carga inicial: el mes actual, todas las cuentas y ninguna tarjeta.
+  const range = getPresetRange("thisMonth", "", "", periodNowInLima());
+  if (!range) throw new Error("No se pudo calcular el rango del mes actual");
   const [accounts, summary] = await Promise.all([
     getAccounts(),
     getDashboardSummaryForRange(range.start, range.end, ALL, NONE),

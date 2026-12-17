@@ -14,6 +14,7 @@ import { CardPayBar } from "@/components/finance/cards/card-pay-bar";
 import { ChargeStatusChip } from "@/components/finance/cards/charge-status-chip";
 import { LinkCardTransactionsDialog } from "@/components/finance/cards/link-card-transactions-dialog";
 import { OccurrenceDialog } from "@/components/finance/schedule/occurrence-dialog";
+import { OccurrenceDeepLink } from "@/components/finance/schedule/occurrence-deep-link";
 import { OccurrenceStatusMark } from "@/components/finance/schedule/occurrence-row";
 import { TransactionFormDialog } from "@/components/finance/transactions/transaction-form-dialog";
 import { getAccounts } from "@/features/accounts/queries";
@@ -30,10 +31,11 @@ export default async function TarjetaPage({
 }: {
   params: Promise<{ id: string }>;
   // `ciclo`: "YYYY-MM" del mes del cierre. `pago`: "YYYY-MM-DD" del vencimiento
-  // (lo usa el enlace de un pago de tarjeta en Transacciones).
-  searchParams: Promise<{ ciclo?: string; pago?: string }>;
+  // (lo usa el enlace de un pago de tarjeta en Transacciones). `abrir=1`: abre el modal de
+  // pago de ese vencimiento (link del calendario del celular).
+  searchParams: Promise<{ ciclo?: string; pago?: string; abrir?: string }>;
 }) {
-  const [{ id }, { ciclo, pago }] = await Promise.all([params, searchParams]);
+  const [{ id }, { ciclo, pago, abrir }] = await Promise.all([params, searchParams]);
   const detail = await getCardDetail(id, { cycle: ciclo, payment: pago });
   if (!detail) notFound();
 
@@ -111,6 +113,16 @@ export default async function TarjetaPage({
         <ArrowLeft className="size-4" />
         Tarjetas
       </Link>
+
+      {abrir === "1" && entry && (
+        <OccurrenceDeepLink
+          entry={entry}
+          accounts={accounts}
+          closeHref={`/dashboard/tarjetas/${card.id}${
+            pago ? `?pago=${encodeURIComponent(pago)}` : ciclo ? `?ciclo=${encodeURIComponent(ciclo)}` : ""
+          }`}
+        />
+      )}
 
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">

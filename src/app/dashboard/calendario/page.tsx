@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CalendarFeedDialog } from "@/components/finance/schedule/calendar-feed-dialog";
 import { CalendarMonthGrid } from "@/components/finance/schedule/calendar-month-grid";
 import { MonthNav } from "@/components/finance/schedule/month-nav";
+import { OccurrenceDeepLink } from "@/components/finance/schedule/occurrence-deep-link";
 import { OccurrenceRow } from "@/components/finance/schedule/occurrence-row";
 import { ScheduleSuggestions } from "@/components/finance/schedule/schedule-suggestions";
 import { ScheduledPaymentFormDialog } from "@/components/finance/schedule/scheduled-payment-form-dialog";
@@ -12,13 +13,14 @@ import { getCalendarFeed } from "@/features/calendar-feed/queries";
 import { getCategories } from "@/features/categories/queries";
 import { getPrepaymentsForRange } from "@/features/loans/queries";
 import {
+  getCalendarEntry,
   getCalendarMonth,
   getScheduledPayments,
   getScheduleSuggestions,
   getUpcomingAndOverdue,
   type CalendarEntry,
 } from "@/features/schedule/queries";
-import { daysUntil, monthLabel, monthRange, parseMonthParam } from "@/lib/date";
+import { daysUntil, monthKey, monthLabel, monthRange, parseMonthParam } from "@/lib/date";
 import { formatMixed } from "@/lib/format";
 import { publicOrigin } from "@/lib/origin";
 import { cn } from "@/lib/utils";
@@ -44,12 +46,19 @@ function countLabel(count: number, singular: string, plural: string) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
 
-export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const { month: monthParam } = await searchParams;
+export default async function CalendarioPage({
+  searchParams,
+}: {
+  // `abrir`: "<pagoId>:<YYYY-MM-DD>" de un vencimiento cuyo modal se abre al entrar (link del
+  // calendario del celular).
+  searchParams: Promise<{ month?: string; abrir?: string }>;
+}) {
+  const { month: monthParam, abrir } = await searchParams;
   const { year, month } = parseMonthParam(monthParam);
   const range = monthRange(year, month);
+  const [openPaymentId, openDueDate] = abrir?.split(":") ?? [];
 
-  const [entries, prepayments, { overdue, upcoming }, payments, suggestions, accounts, categories, feed] =
+  const [entries, prepayments, { overdue, upcoming }, payments, suggestions, accounts, categories, feed, openEntry] =
     await Promise.all([
       getCalendarMonth(year, month),
       getPrepaymentsForRange(range.start, range.end),
@@ -59,6 +68,7 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
       getAccounts(),
       getCategories("EXPENSE"),
       getCalendarFeed(),
+      openPaymentId && openDueDate ? getCalendarEntry(openPaymentId, openDueDate) : null,
     ]);
 
   const site = publicOrigin(await headers());
@@ -82,6 +92,14 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
         <CalendarFeedDialog httpsUrl={httpsUrl} webcalUrl={webcalUrl} />
         <ScheduledPaymentFormDialog accounts={accounts} categories={categories} />
       </div>
+
+      {openEntry && (
+        <OccurrenceDeepLink
+          entry={openEntry}
+          accounts={accounts}
+          closeHref={`/dashboard/calendario?month=${monthKey(year, month)}`}
+        />
+      )}
 
       {payments.length === 0 ? (
         <Card>

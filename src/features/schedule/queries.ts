@@ -89,6 +89,9 @@ export type CalendarEntry = {
   // Solo préstamo: desglose de la cuota del cronograma.
   installment: LoanInstallmentDetail | null;
   transactionId: string | null;
+  // Pagado con gasto: el día y la cuenta de ese pago (en tarjeta, el de soles; ver `parts`).
+  paidOn: Date | null;
+  paidAccountName: string | null;
   // Solo tarjeta: el pago en dólares (el de soles es `transactionId`).
   usdTransactionId: string | null;
   accountId: string | null;
@@ -309,6 +312,8 @@ async function buildEntries(userId: string, payments: LoadedPayment[], start: Da
             }
           : null,
         transactionId: occurrence?.transactionId ?? null,
+        paidOn: occurrence?.transaction?.date ?? null,
+        paidAccountName: occurrence?.transaction?.account?.name ?? null,
         usdTransactionId: occurrence?.usdTransactionId ?? null,
         accountId: payment.accountId,
         paymentMethod: payment.paymentMethod,

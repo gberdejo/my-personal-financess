@@ -22,6 +22,7 @@ import { AmountInput } from "@/components/finance/shared/amount-input";
 import { OccurrenceStatusMark, occurrenceAmountClass } from "@/components/finance/schedule/occurrence-row";
 import { PaymentMethodSelect } from "@/components/finance/shared/payment-method-select";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useControllableOpen } from "@/hooks/use-controllable-open";
 import {
   acknowledgeCardCycleChange,
   payOccurrence,
@@ -74,18 +75,22 @@ function OccurrenceContent({ mobile, children }: { mobile: boolean; children: Re
 type OccurrenceDialogProps = {
   entry: CalendarEntry;
   accounts: AccountOption[];
-  children: React.ReactNode;
+  // Disparador. Sin él, el padre controla la apertura con `open`/`onOpenChange`
+  // (p. ej. al entrar desde el link de un evento del calendario del celular).
+  children?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
-// Detalle de una cuota del calendario. `children` es el disparador. Se monta de nuevo si
+// Detalle de una cuota del calendario. Se monta de nuevo si
 // cambia el vencimiento (p. ej. "Pagar ahora" pasa al siguiente después de pagar): así el
 // modal abierto se cierra en vez de quedar mostrando otro vencimiento.
 export function OccurrenceDialog(props: OccurrenceDialogProps) {
   return <OccurrenceDialogBody key={props.entry.key} {...props} />;
 }
 
-function OccurrenceDialogBody({ entry, accounts, children }: OccurrenceDialogProps) {
-  const [open, setOpen] = useState(false);
+function OccurrenceDialogBody({ entry, accounts, children, open: openProp, onOpenChange }: OccurrenceDialogProps) {
+  const [open, setOpen] = useControllableOpen(openProp, onOpenChange);
   const today = toUTCDateInputValue(todayInLima());
   const [accountId, setAccountId] = useState(entry.accountId ?? "");
   // Ya está en Transacciones: solo se marca, sin crear otro gasto (servicios y préstamos).
@@ -105,7 +110,7 @@ function OccurrenceDialogBody({ entry, accounts, children }: OccurrenceDialogPro
       setOpen(false);
     }
     wasPending.current = pending;
-  }, [pending, state]);
+  }, [pending, state, setOpen]);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -148,7 +153,7 @@ function OccurrenceDialogBody({ entry, accounts, children }: OccurrenceDialogPro
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
       <OccurrenceContent mobile={isMobile}>
         {isCard ? (
           <DialogHeader>

@@ -52,8 +52,10 @@
 }
 
 :root {
-  /* Alto de la barra inferior del celular (mobile-bottom-nav), con el área segura. */
-  --mobile-nav-h: calc(3.5rem + env(safe-area-inset-bottom));
+  /* Barra inferior del celular (mobile-bottom-nav): su relleno de abajo sigue el área segura
+     (barra de gestos del sistema) y su alto total. env() solo vale algo con viewport-fit=cover. */
+  --mobile-nav-pb: max(0.5rem, env(safe-area-inset-bottom));
+  --mobile-nav-h: calc(3.5rem + var(--mobile-nav-pb));
   --background: #f5f7f6;
   --foreground: #1c2624;
   --card: #ffffff;

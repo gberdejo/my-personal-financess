@@ -7,9 +7,15 @@ export type IcalEvent = {
   summary: string;
   description?: string;
   url?: string;
-  // Alerta el día anterior a las 9:00.
-  alarm?: boolean;
+  // "dayBefore": el día anterior a las 9:00. "sameDay": el mismo día a las 9:00.
+  alarm?: "dayBefore" | "sameDay";
+  // 1 = alta (RFC 5545: 1-4 alta, 5 media, 9 baja). Sin valor, no se emite.
+  priority?: number;
 };
+
+// El evento empieza a las 00:00 (hora del calendario): -15 h es el día anterior a las
+// 9:00 y +9 h, el mismo día a las 9:00.
+const ALARM_TRIGGERS = { dayBefore: "-PT15H", sameDay: "PT9H" } as const;
 
 const encoder = new TextEncoder();
 
@@ -58,12 +64,12 @@ function eventLines(event: IcalEvent, stamp: string) {
   if (event.description) lines.push(`DESCRIPTION:${escapeText(event.description)}`);
   if (event.url) lines.push(`URL:${event.url}`);
   lines.push("TRANSP:TRANSPARENT", "STATUS:CONFIRMED");
+  if (event.priority) lines.push(`PRIORITY:${event.priority}`);
   if (event.alarm) {
-    // El evento empieza a las 00:00: 15 horas antes es el día anterior a las 9:00.
     lines.push(
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
-      "TRIGGER:-PT15H",
+      `TRIGGER:${ALARM_TRIGGERS[event.alarm]}`,
       `DESCRIPTION:${escapeText(event.summary)}`,
       "END:VALARM"
     );
